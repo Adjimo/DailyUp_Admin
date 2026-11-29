@@ -67,7 +67,7 @@ const BASE_COLORS = {
 
 // Recoloration par la palette choisie (DUPalette, js/palette.js) ; avertissement, hausse et baisse gardent leur sens.
 const FIXED = new Set(['warning', 'up', 'down', 'close', 'tick', 'chevr', 'chevl', 'chevu', 'chevd']);
-const tintC = (c) => (typeof window !== 'undefined' && window.DUPalette && c[0] === '#') ? window.DUPalette.tint(c) : c;
+const tintC = (c) => (typeof window !== 'undefined' && window.DUPalette && c[0] === '#') ? (window.DUPalette.fit ? window.DUPalette.fit(window.DUPalette.tint(c)) : window.DUPalette.tint(c)) : c;
 // Icônes à couleur de rôle par palette (voir palette.js, `sec`) ; les autres restent teintées. Cuivre : couleurs d'origine.
 const ICON_ROLE = { sigma: 'maths', atom: 'physique', chip: 'si', globe: 'langues', pen: 'lettres', run: 'sport', boot: 'sport', mountain: 'sport', peak: 'sport', moon: 'nuit', trophy: 'or', star: 'or', sparkles: 'or', bolt: 'or' };
 const roleC = (k) => (typeof window !== 'undefined' && window.DUPalette?.role && ICON_ROLE[k]) ? window.DUPalette.role(ICON_ROLE[k]) : null;
