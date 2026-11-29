@@ -70,7 +70,7 @@ export function renderHome(root) {
     li.max ? '&nbsp;' : `Niv. ${li.level + 1} dans ${li.xpToNext - li.xpInLevel} XP`));
   if (nextExam && deadlineOn()) {
     const yearPct = Math.round(computeYearProgress(nextExam.date) * 100);
-    const urg = nextExam.days < 30 ? '#b8453a' : nextExam.days < 90 ? 'var(--accent-warm)' : nextExam.days < 180 ? 'var(--amber)' : 'var(--gold)';
+    const urg = nextExam.days < 30 ? 'var(--danger)' : nextExam.days < 90 ? 'var(--accent-warm)' : nextExam.days < 180 ? 'var(--amber)' : 'var(--gold)';
     const exCard = card('hm-exam hm-tap', 'Échéance', `${iconHtml(nextExam.icon || 'calendar')} ${escapeHtml(nextExam.short || nextExam.name)}`,
       `<span style="color:var(--accent)">${yearPct}</span><span class="hm-of"> %</span>`, yearPct / 100,
       `<span style="color:${urg};font-weight:700">J-${nextExam.days}</span> avant échéance`,

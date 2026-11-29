@@ -13,10 +13,13 @@ import { iconHtml } from '../ui/icons.js';
 export const RELEASE_NOTES = {
   version: '5.2',
   items: [
-    { icon: 'run',      title: 'Sport',     text: 'Malus des sorties manquées plafonné à −20 %.' },
-    { icon: 'target',   title: 'Objectifs', text: 'Les parts par matière se renormalisent seules à 100 %.' },
-    { icon: 'calendar', title: 'Planning',  text: 'Durée d’un DS = plage horaire affichée.' },
-    { icon: 'chart',    title: 'Stats',     text: 'Régularité par mois sur tout l’historique, à faire glisser.' },
+    { icon: 'palette',  title: 'Couleurs',   text: '6 thèmes au choix (Options → Couleurs), en clair comme en sombre.' },
+    { icon: 'gear',     title: 'Options',    text: 'Refondues : mêmes bandes partout, rubriques dépliantes et interrupteurs, plus simples à utiliser.' },
+    { icon: 'check',    title: 'Boutons',    text: 'Retour visuel (chargement, ✓, ondulation, secousse) là où il n’y en avait pas.' },
+    { icon: 'calendar', title: 'Échéances',  text: 'Carte sur l’Accueil, page dédiée et intégration au Planning (horaires, périodes).' },
+    { icon: 'chart',    title: 'Stats',      text: 'Régularité par mois, totaux par semaine, détail au toucher ; nouveau record de semaine de cours.' },
+    { icon: 'run',      title: 'Règles',     text: 'Malus des sorties plafonné à −20 % ; parts par matière renormalisées ; durée d’un DS = plage horaire.' },
+    { icon: 'bandage',  title: 'Corrections', text: 'Textes lisibles en thème clair, carte du Sport aux couleurs du thème, divers bugs réglés.' },
   ],
 };
 
@@ -53,7 +56,6 @@ export async function showWhatsNewIfDue() {
   const seen = (await dbGet('meta', 'lastSeenVersion'))?.value || '';
   if (seen === APP_VERSION) return;
   await dbPut('meta', { key: 'lastSeenVersion', value: APP_VERSION });   // mémorisé dès l'ouverture : jamais deux fois
-  return;                                                                // page Nouveautés désactivée (versions étiquetées 5.1)
   if (!prefsNow().onboarded) return;                                     // nouvelle installation : le tutoriel passe d'abord
   if (RELEASE_NOTES.version !== APP_VERSION) return;                     // pas de notes pour cette version
   await showWhatsNew();
