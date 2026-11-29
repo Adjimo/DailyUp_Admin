@@ -59,7 +59,7 @@ export const PLAN_CATS = [
   { key: 'autre', label: 'Autre', def: '#B0705A' }
 ];
 export const PLAN_SWATCHES = ['#8C8579', '#C8814A', '#D95F36', '#B5703B', '#E3B089', '#B0705A', '#9C6335', '#C8975A', '#6F6859', '#B8453A'];
-export const planColor = (key) => prefsNow().planColors?.[key] || (window.DUPalette?.tint(PLAN_CATS.find(c => c.key === key)?.def || '#8C8579')) || '#8C8579';
+export const planColor = (key) => prefsNow().planColors?.[key] || ({ echeance: 'or', autre: 'lettres' }[key] && window.DUPalette?.role({ echeance: 'or', autre: 'lettres' }[key])) || (window.DUPalette?.tint(PLAN_CATS.find(c => c.key === key)?.def || '#8C8579')) || '#8C8579';
 export function applyPlanColors() {
   const st = document.documentElement.style;
   for (const c of PLAN_CATS) st.setProperty(`--ev-${c.key}`, planColor(c.key));

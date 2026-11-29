@@ -1,5 +1,6 @@
 // Moteur du planning : assemble cours, colles, DS, périodes et modifications d'une semaine.
 import { dbAll, dbDelete, dbPut } from '../core/db.js';
+import { State } from '../core/state.js';
 import { EDT_END, SCHOOL_START, addDays, dayInfo, diffDays, mondayOf, parseKey, periodOf, weekMode } from '../core/calendar.js';
 import { colleProgramNow, endMinFor, periodBlocksFor, prefsNow } from './prefs.js';
 import { BASE_COURSES, COLLE_SLOTS, DS_BY_INDEX, DS_DAY, DS_START, ITC_COURS_END, ITC_TP_LAST_INDEX, TDSI_ANCHOR, weekIndexOf } from './planning-data.js';
@@ -65,6 +66,20 @@ function baseEvents(monday, mode) {
     }
   }
   return events;
+}
+
+// Échéances horaires (store exams) : un bloc par jour ayant une heure de début et de fin (jour unique, ou jours d'une période avec horaires).
+function examEvents(monday) {
+  const out = [];
+  for (const x of State.exams || []) {
+    if (x.enabled === false) continue;
+    for (let i = 0; i < 7; i++) {
+      const date = addDays(monday, i);
+      const t = x.mode === 'time' ? (date === x.date ? x : null) : x.mode === 'period' && x.days && date >= x.date && date <= x.endDate ? x.days[date] : null;
+      if (t?.start && t?.end) out.push({ id: `e:${x.id}:${date}`, type: 'echeance', examId: x.id, icon: x.icon, date, start: t.start, end: t.end, title: x.name });
+    }
+  }
+  return out;
 }
 
 // ── Modifications (planOverrides) ────────────────────────────────────────────
@@ -182,7 +197,7 @@ function freeBlocks(events, pauses, libres, dayIndex, custom) {
 export async function buildWeek(monday, overrides) {
   const ovs = overrides || await loadOverrides();
   const mode = weekMode(monday);
-  const all = applyOverrides([...baseEvents(monday, mode), ...basePauses(monday)], monday, ovs);
+  const all = [...applyOverrides([...baseEvents(monday, mode), ...basePauses(monday)], monday, ovs), ...examEvents(monday)];
   for (const e of all) if (e.type === 'trajet') e.type = 'autre';   // catégorie « Trajet » supprimée : les anciens créneaux deviennent « Autre »
   const days = [];
   for (let i = 0; i < 7; i++) {
