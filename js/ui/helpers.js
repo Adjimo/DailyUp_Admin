@@ -35,7 +35,7 @@ export function onAction(btn, fn) {
 // Effet d'ondulation au toucher sur tous les boutons de l'app (délégué : un seul écouteur).
 export function initPressFeedback() {
   document.addEventListener('pointerdown', (e) => {
-    const b = e.target.closest?.('.btn, .btn-gpx');
+    const b = e.target.closest?.('.btn, .btn-gpx, .hm-tap');
     if (!b || b.disabled || b.classList.contains('is-busy')) return;
     const r = b.getBoundingClientRect();
     const size = Math.max(r.width, r.height) * 1.6;
