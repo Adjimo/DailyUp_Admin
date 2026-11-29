@@ -47,7 +47,7 @@ export function renderOptions(root) {
     return [
       el('div', { class: 'pal-grid', role: 'radiogroup', 'aria-label': 'Palette de couleurs' }, (window.DUPalette?.list || []).map(p => el('button', {
         type: 'button', role: 'radio', class: 'pal-opt' + (p.id === cur ? ' on' : ''), 'aria-checked': String(p.id === cur), 'aria-label': p.label,
-        onclick: async () => { if (p.id === cur) return; await savePrefs({ palette: p.id }); location.reload(); }
+        onclick: async () => { if (p.id === cur) return; await savePrefs({ palette: p.id, planColors: {}, planColorsPal: null }); location.reload(); }
       }, [el('span', { class: 'pal-dot', style: `--pc:${p.accent}` }), el('span', { class: 'pal-name' }, p.label)]))),
       el('div', { class: 'cs-hint' }, 'Icône de l’écran d’accueil : sur iPhone, supprime puis réajoute l’app pour qu’elle change.')
     ];

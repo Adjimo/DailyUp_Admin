@@ -327,6 +327,7 @@ function openEditor(ev, week, rerender, opts = {}) {
 }
 
 // ── Couleurs du planning : une couleur par catégorie (cours, colle, DS, temps libre, autre) ──
+const customPlanColor0 = () => !!prefsNow().planColorsPal && prefsNow().planColorsPal === window.DUPalette?.current();   // couleurs perso encore valables pour la palette affichée
 function openColors(rerender) {
   const close = () => { overlay.remove(); rerender(); };
   const body = el('div', { class: 'pl-form' });
@@ -334,18 +335,18 @@ function openColors(rerender) {
     body.innerHTML = '';
     for (const c of PLAN_CATS) {
       const cur = planColor(c.key);
-      const set = async (v) => { await savePrefs({ planColors: { ...prefsNow().planColors, [c.key]: v } }); applyPlanColors(); draw(); };
+      const set = async (v) => { await savePrefs({ planColors: { ...(customPlanColor0() ? prefsNow().planColors : {}), [c.key]: v }, planColorsPal: window.DUPalette?.current() || null }); applyPlanColors(); draw(); };
       const picker = el('input', { type: 'color', class: 'pl-color-in', value: cur, 'aria-label': `Couleur personnalisée : ${c.label}` });
       picker.addEventListener('change', () => set(picker.value));
       body.appendChild(el('div', { class: 'pl-color-row' }, [
         el('div', { class: 'pl-color-name' }, [el('span', { class: 'pl-color-dot', style: `background:${cur}` }), c.label]),
         el('div', { class: 'pl-swatches' }, [
-          ...PLAN_SWATCHES.map(h => el('button', { type: 'button', class: 'pl-sw' + (h.toLowerCase() === cur.toLowerCase() ? ' on' : ''), style: `background:${h}`, 'aria-label': h, onclick: () => set(h) })),
+          ...PLAN_SWATCHES.map(h0 => { const h = window.DUPalette?.tint(h0) || h0; return el('button', { type: 'button', class: 'pl-sw' + (h.toLowerCase() === cur.toLowerCase() ? ' on' : ''), style: `background:${h}`, 'aria-label': h, onclick: () => set(h) }); }),
           picker
         ])
       ]));
     }
-    body.appendChild(el('button', { class: 'btn full', onclick: async () => { await savePrefs({ planColors: {} }); applyPlanColors(); draw(); } }, 'Couleurs d\u2019origine'));
+    body.appendChild(el('button', { class: 'btn full', onclick: async () => { await savePrefs({ planColors: {}, planColorsPal: null }); applyPlanColors(); draw(); } }, 'Couleurs d\u2019origine'));
   };
   draw();
   const overlay = el('div', { class: 'gpx-preview-overlay', onclick: (e) => { if (e.target === overlay) close(); } });

@@ -11,15 +11,10 @@ import { escapeHtml, el } from '../ui/helpers.js';
 import { iconHtml } from '../ui/icons.js';
 
 export const RELEASE_NOTES = {
-  version: '5.2',
+  version: '5.3',
   items: [
-    { icon: 'palette',  title: 'Couleurs',   text: '6 thèmes au choix (Options → Couleurs), en clair comme en sombre.' },
-    { icon: 'gear',     title: 'Options',    text: 'Refondues : mêmes bandes partout, rubriques dépliantes et interrupteurs, plus simples à utiliser.' },
-    { icon: 'check',    title: 'Boutons',    text: 'Retour visuel (chargement, ✓, ondulation, secousse) là où il n’y en avait pas.' },
-    { icon: 'calendar', title: 'Échéances',  text: 'Carte sur l’Accueil, page dédiée et intégration au Planning (horaires, périodes).' },
-    { icon: 'chart',    title: 'Stats',      text: 'Régularité par mois, totaux par semaine, détail au toucher ; nouveau record de semaine de cours.' },
-    { icon: 'run',      title: 'Règles',     text: 'Malus des sorties plafonné à −20 % ; parts par matière renormalisées ; durée d’un DS = plage horaire.' },
-    { icon: 'bandage',  title: 'Corrections', text: 'Textes lisibles en thème clair, carte du Sport aux couleurs du thème, divers bugs réglés.' },
+    { icon: 'calendar', title: 'Agenda',   text: 'Couleurs toujours fidèles au thème choisi : plus d’anciennes teintes conservées.' },
+    { icon: 'palette',  title: 'Couleurs', text: 'Matières et couleurs secondaires un peu plus variées, dans les tons de chaque thème.' },
   ],
 };
 
