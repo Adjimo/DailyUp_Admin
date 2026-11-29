@@ -12,11 +12,12 @@ import { recomputeAllRecords, recomputeAllXp } from './pages/sport.js';
 import { applyPrefsToShell, loadPrefs } from './features/prefs.js';
 import { startOnboarding } from './pages/onboarding.js';
 import { prefsNow } from './features/prefs.js';
-import { showToast } from './ui/helpers.js';
+import { showToast, initPressFeedback } from './ui/helpers.js';
 import { hydrateStaticIcons } from './ui/icons.js';
 import { initSwipeNav, navigate } from './ui/router.js';
 import { IS_ADMIN } from './core/state.js';
 import { initJoinDate } from './core/join.js';
+import { showWhatsNewIfDue } from './pages/whatsnew.js';
 
 export function showSplash() {
   const splash = document.getElementById('splash');
@@ -93,6 +94,7 @@ export async function init() {
   });
 
   initSwipeNav();
+  initPressFeedback();
   navigate('home');
   if (!prefsNow().onboarded) setTimeout(startOnboarding, 300);   // tutoriel d'inscription, une seule fois
   // Rappel d'export JSON (au plus une fois par jour), après les autres notifications de lancement.
@@ -101,7 +103,11 @@ export async function init() {
     if (r) showToast({ type: 'xp', title: r.title, text: r.text }, 6000);
   }, 7000);
   startReminderLoop();
-  setTimeout(() => showWeekReportIfDue().catch(() => {}), 1200);
+  // Nouveautés d'abord (une seule fois par version), puis le bilan hebdomadaire s'il est dû.
+  setTimeout(async () => {
+    await showWhatsNewIfDue().catch(() => {});
+    await showWeekReportIfDue().catch(() => {});
+  }, 1200);
 
   // Si des malus/bonus viennent d'être appliqués, le signaler.
   if (tick?.applied?.length) {
