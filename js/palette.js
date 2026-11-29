@@ -4,12 +4,12 @@
 // Le fond reste sombre (ou clair) : seules les couleurs principales changent.
 (function () {
   var LIST = [
-    { id: 'cuivre', label: 'Cuivre', accent: '#C8906A' },
-    { id: 'ocean', label: 'Océan', accent: '#72A1CB' },
-    { id: 'foret', label: 'Forêt', accent: '#6AAF88' },
-    { id: 'amethyste', label: 'Améthyste', accent: '#A68CD4' },
-    { id: 'rose', label: 'Rose poudré', accent: '#D3889C' },
-    { id: 'lagon', label: 'Lagon', accent: '#54B6B1' }
+    { id: 'cuivre', label: 'Cuivre', accent: '#C8906A', spread: 1.1 },
+    { id: 'ocean', label: 'Océan', accent: '#72A1CB', spread: 1.2 },
+    { id: 'foret', label: 'Forêt', accent: '#6AAF88', spread: 1.3 },
+    { id: 'amethyste', label: 'Améthyste', accent: '#A68CD4', spread: 1.25 },
+    { id: 'rose', label: 'Rose poudré', accent: '#D3889C', spread: 1.2 },
+    { id: 'lagon', label: 'Lagon', accent: '#54B6B1', spread: 1.3 }
   ];
   var REF = '#C8814A';   // couleur d'origine (sources des icônes et du CSS) ; toutes les palettes, Cuivre compris, en sont décalées
   // Teintes d'origine du CSS à décaler (générées depuis style.css).
@@ -48,12 +48,14 @@
     return toRgb((c[0] + T.dh + 360) % 360, clamp(c[1] * T.rs), clamp(c[2] + T.dl * f * f));
   }
   // Couleur de rôle (matières, sport, nuit, or) calculée autour de l'accent de la palette : teintes voisines (± 50°), saturation douce,
-  // pour que toute l'app reste dans la même famille. Sport = accent. En thème clair, les teintes trop pâles sont assombries (contraste ≥ 3:1).
-  var ROLES = { maths: [0, 1, 0.70], physique: [-34, 0.95, 0.62], si: [34, 0.95, 0.77], langues: [-60, 0.9, 0.68], lettres: [56, 0.9, 0.74], nuit: [-8, 0.35, 0.84], or: [32, 0.95, 0.72] };
+  // pour que toute l'app reste dans la même famille (avec un peu de diversité, voir spread). Sport = accent. En thème clair, les teintes trop pâles sont assombries (contraste ≥ 3:1).
+  var ROLES = { maths: [0, 1, 0.70], physique: [-34, 0.95, 0.62], si: [34, 0.95, 0.77], langues: [-60, 0.9, 0.68], lettres: [56, 0.9, 0.74], nuit: [-8, 0.35, 0.84], or: [32, 0.95, 0.72], ds: [-8, 1.3, 0.58] };
   function lum(rgb) { var f = function (v) { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }; return 0.2126 * f(rgb[0]) + 0.7152 * f(rgb[1]) + 0.0722 * f(rgb[2]); }
   function role(name) {
     var a = toHsl(cur.accent), r = ROLES[name] || [0, 1, a[2]];
-    var h = (a[0] + r[0] + 360) % 360, sat = clamp(a[1] * r[1]), l = name === 'sport' ? a[2] : r[2];
+    // Diversité : l'écart de teinte est élargi d'un facteur propre à chaque palette (spread) et la saturation ne descend pas sous 0,42
+    // (Forêt et Lagon, plus ternes, rendaient des matières trop proches de l'accent). Les teintes restent voisines de l'accent.
+    var sp = cur.spread || 1, h = (a[0] + r[0] * sp + 360) % 360, sat = clamp(Math.max(a[1], 0.42) * r[1]), l = name === 'sport' ? a[2] : r[2];
     var rgb = toRgb(h, sat, l);
     if (document.documentElement.dataset.theme === 'light') while (lum(rgb) > 0.17 && l > 0.15) { l -= 0.02; rgb = toRgb(h, sat, l); }
     return '#' + hex2(rgb[0]) + hex2(rgb[1]) + hex2(rgb[2]);
