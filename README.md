@@ -18,7 +18,7 @@ Seuls `index.html`, `manifest.json`, `js/core/state.js` (`IS_ADMIN`) et `js/page
 
 ## Structure
 ```
-index.html · style.css · sw.js · manifest.json · icons/
+index.html · style.css · sw.js · manifest.json · icons/app/ (icône de l'app) · icons/ui/ (onglets)
 js/main.js        démarrage (splash, base, tutoriel)
 js/core/          état, IndexedDB, dates, calendrier scolaire, XP/niveaux, date d'arrivée
 js/features/      logique métier : travail, quêtes, malus, planning, to-do, GPX, records, sauvegarde, rappels
@@ -34,7 +34,7 @@ Dépendances : `pages` → `features`/`ui`/`core` ; `features` → `core` ; `cor
 - **Stats** : période = arrivée dans l'app (`core/join.js`, ou première saisie si plus ancienne), jamais avant le **15 août** (`STATS_FLOOR` dans `pages/stats.js`, à changer chaque année).
 - **Sport** : facultatif (réglage Options) ; un seul bouton « + Sortie » → import GPX ou saisie manuelle.
 - **Boutons** : `el()` ajoute un retour visuel aux `.btn` (chargement, ✓, secousse). Un handler qui refuse une saisie doit `return false`. Hors `el()` : `onAction(bouton, handler)`.
-- **Palettes** (`js/palette.js`) : 6 accents ; CSS via `var(--k-xxxxxx)`, icônes SVG via `DUPalette.tint()`, icônes-images PNG pré-générées dans `icons/<palette>/` par `generer_icones_palettes.py` (à la racine du zip ; à relancer si une icône change). Manifeste rendu dynamique pour l'icône d'écran d'accueil (iOS : réinstaller l'app).
+- **Palettes** (`js/palette.js`) : 6 accents ; CSS via `var(--k-xxxxxx)`, icônes SVG via `DUPalette.tint()`, icônes-images PNG pré-générées dans `icons/app/` et `icons/ui/` avec le suffixe `-<palette>` (ex. `orion-192-ocean.png`) par `generer_icones_palettes.py` (à la racine du zip ; à relancer si une icône change). Manifeste rendu dynamique pour l'icône d'écran d'accueil (iOS : réinstaller l'app).
 - **Données** : uniquement dans le navigateur (IndexedDB `orion`). Sauvegarde auto quotidienne ; export/import JSON dans Options.
 
 ## Vérifier après une modif

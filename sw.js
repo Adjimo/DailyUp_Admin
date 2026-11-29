@@ -67,19 +67,12 @@ const ASSETS = [
   './js/ui/icons.js',
   './js/ui/router.js',
   './manifest.json',
-  './icons/orion-favicon.png?v=8',
-  './icons/logo.png',
-  './icons/orion-192.png?v=8',
-  './icons/orion-512.png?v=8',
-  './icons/orion-maskable-512.png?v=8',
-  './icons/badge.png',
-  // Icônes par palette (generer_icones_palettes.py) ; badge.png est blanc (masque) : pas de version par palette.
-  ...['ocean', 'foret', 'amethyste', 'rose', 'lagon'].flatMap(p =>
-    ['logo', 'orion-192', 'orion-512', 'orion-maskable-512', 'orion-favicon'].map(f => `./icons/${p}/${f}.png`)),
-  './icons/ui/tab-planning.png',
-  './icons/ui/tab-planning-mono.png',
-  './icons/ui/tab-todo.png',
-  './icons/ui/tab-todo-mono.png',
+  // Icônes : icons/app/ (appli) et icons/ui/ (onglets) ; variante de palette = suffixe -<palette>.
+  './icons/app/badge.png',   // blanc (masque) : pas de variante
+  ...['logo', 'orion-192', 'orion-512', 'orion-maskable-512', 'orion-favicon'].flatMap(f =>
+    [`./icons/app/${f}.png?v=8`, ...['ocean', 'foret', 'amethyste', 'rose', 'lagon'].map(p => `./icons/app/${f}-${p}.png`)]),
+  ...['tab-accueil', 'tab-planning', 'tab-objectif', 'tab-todo', 'tab-sport', 'tab-stats'].flatMap(f =>
+    [`./icons/ui/${f}.png?v=8`, `./icons/ui/${f}-mono.png`, ...['ocean', 'foret', 'amethyste', 'rose', 'lagon'].map(p => `./icons/ui/${f}-${p}.png`)]),
 ];
 
 // ── Installation : on précharge tous les assets locaux dans un cache versionné.
