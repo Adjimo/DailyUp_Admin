@@ -20,7 +20,7 @@ const ring = (v) => LIST().map((_, i) => polar(i, v).map(n => n.toFixed(1)).join
 const COMP_LABEL = { volume: 'Volume', regularite: 'Régularité', heures: 'Heures', quetes: 'Quêtes', todo: 'To-do', sommeil: 'Sommeil' };
 const f1 = (n) => n.toFixed(1).replace('.', ',');
 // Le chiffre prend toujours la couleur exacte de l'icône (source unique : COLORS dans icons.js).
-const colorOf = (c) => COLORS[c.icon] || c.color;
+const colorOf = (c) => COLORS[c.icon] || (/^#[0-9a-f]{6}$/i.test(c.color || "") && window.DUPalette ? window.DUPalette.tint(c.color) : c.color);   // couleur enregistrée (cuivre) : teintée à l’affichage
 
 function arrow(d) { return d > 0.05 ? `<span class="cr-up">${iconHtml('up')}</span>` : d < -0.05 ? `<span class="cr-down">${iconHtml('down')}</span>` : '<span class="cr-eq">=</span>'; }
 

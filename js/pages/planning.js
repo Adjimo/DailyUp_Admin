@@ -8,11 +8,15 @@ import { iconHtml } from '../ui/icons.js';
 import { DAY_LABELS, buildWeek, formatDuration, loadOverrides, removeOverride, saveOverride, toMin } from '../features/planning.js';
 
 import { addBtn, el, showToast } from '../ui/helpers.js';
+import { dayBar } from '../ui/day-bar.js';
 import { JOKER_TITLE, JOKERS_PER_WEEK, addJoker, isCurrentWeek, jokerChoices, jokerEvents, removeJoker } from '../features/joker.js';
 import { loadAll } from '../features/seed.js';
 
 import { getCaracSettings, recomputeCaracs, weekGoals } from '../features/caracs.js';
 import { weekGoalsFor } from '../features/work-goals.js';
+import { State } from '../core/state.js';
+import { openEcheanceEditor, openEcheances } from './echeances.js';
+import { loadAll as loadAllData } from '../features/seed.js';
 import { DEFAULT_PERIOD_BLOCKS, PLAN_CATS, PLAN_SWATCHES, applyPlanColors, periodBlocksFor, planColor, prefsNow, savePrefs } from '../features/prefs.js';
 
 
@@ -20,7 +24,6 @@ const view = { monday: null, day: null };
 const MIN_MONDAY = mondayOf(SCHOOL_START);
 const MAX_MONDAY = mondayOf(YEAR_END);
 
-const fmtShort = (k) => parseKey(k).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
 const hhmm = (t) => t.replace(':00', ' h').replace(':', ' h ');
 const range = (a, b) => `${hhmm(a)} – ${hhmm(b)}`;
 
@@ -39,14 +42,15 @@ function timeCol(start, end) {
 function eventCard(ev, onTap, day) {
   const meta = [ev.teacher, ev.room ? `salle ${ev.room}` : null].filter(Boolean).join(' · ');
   const min = spanMin(ev.start, ev.end);
-  const dur = ev.type === 'ds' ? (ev.hours ? `${ev.hours} h` : 'durée à préciser') : null;
+  // Durée du DS = celle de la plage horaire affichée (suit les modifications de début / fin).
+  const dur = ev.type === 'ds' ? ((ev.approx && ev.end === '17:00') || !ev.end ? 'durée à préciser' : formatDuration(min)) : null;
   const isLive = live(day, ev.start, ev.end);
   return el('div', { class: `pl-card pl-${ev.type} pl-tap${isLive ? ' pl-now' : ''}`, style: `min-height:${hCard(min)}px`, onclick: () => onTap(ev) }, [
     timeCol(ev.start, ev.end),
     el('div', { class: 'pl-body' }, [
       el('div', { class: 'pl-title' }, [ev.title, dur ? el('span', { class: 'pl-chip' }, dur) : null, isLive ? el('span', { class: 'pl-chip pl-chip-live' }, 'en cours') : null]),
       meta ? el('div', { class: 'pl-meta' }, meta) : null,
-      min >= 75 ? el('div', { class: 'pl-dur' }, formatDuration(min)) : null
+      (min >= 75 && ev.type !== 'ds') ? el('div', { class: 'pl-dur' }, formatDuration(min)) : null
     ])
   ]);
 }
@@ -56,14 +60,14 @@ function freeCard(b, onTap, day) {
   const isLive = live(day, b.start, b.end);
   return el('div', { class: `pl-card pl-free${b.ev ? ' pl-tap' : ''}${isLive ? ' pl-now' : ''}`, style: `min-height:${hFree(min)}px`, onclick: b.ev ? () => onTap(b.ev) : null }, [
     timeCol(b.start, b.end),
-    el('div', { class: 'pl-body' }, [el('div', { class: 'pl-title' }, [b.title || 'Travail personnel', el('span', { class: 'pl-chip' }, formatDuration(min))])])
+    el('div', { class: 'pl-body' }, [el('div', { class: 'pl-title' }, [b.title || 'Temps libre', el('span', { class: 'pl-chip' }, formatDuration(min))])])
   ]);
 }
 
 // Pause : pas de boîte, une simple bande en fond (modifiable au toucher comme les autres créneaux).
 function pauseCard(p, onTap) {
   const min = spanMin(p.start, p.end);
-  const tint = p.type === 'trajet' ? ';--ev-pause:var(--ev-trajet)' : '';   // même bande que la pause repas, couleur de la catégorie
+  const tint = '';
   return el('div', { class: 'pl-card pl-pause pl-tap', style: `min-height:${hPause(min)}px${tint}`, onclick: () => onTap(p) }, [
     timeCol(p.start, p.end),
     el('div', { class: 'pl-body' }, [el('div', { class: 'pl-title' }, p.title || 'Pause repas')])
@@ -83,31 +87,37 @@ function dayList(day, mode, onTap) {
 
 export async function renderPlanning(root) {
   if (!root.classList.contains('page')) { const pg = el('div', { class: 'page' }); root.innerHTML = ''; root.appendChild(pg); root = pg; }
+  const host = root;
+  // Rafraîchissement atomique : la nouvelle page est construite hors écran puis échangée d'un bloc (pas de page vide qui clignote).
+  const refresh = async () => { const stage = el('div'); await buildPlanning(stage, refresh); host.replaceChildren(...stage.childNodes); };
+  await buildPlanning(host, refresh);
+}
+
+async function buildPlanning(root, rerender) {
   const today = todayKey();
   if (!view.monday) view.monday = mondayOf(today);
-  const rerender = () => { root.innerHTML = ''; renderPlanning(root); };
   const week = await buildWeek(view.monday);
   if (view.day === null || view.day === undefined) view.day = (today >= week.monday && today <= addDays(week.monday, 6)) ? week.days.findIndex(d => d.date === today) : 0;
-  root.innerHTML = '';
 
   const go = (delta) => {
     const next = addDays(view.monday, delta * 7);
     if (next < MIN_MONDAY || next > MAX_MONDAY) return;
-    view.monday = next; view.day = 0; root.innerHTML = ''; renderPlanning(root);
+    view.monday = next; view.day = 0; rerender();
   };
   const title = week.index !== null ? `Semaine ${week.index}` : 'Semaine';
   root.appendChild(el('div', { class: 'page-title' }, [
     el('h1', {}, 'Planning'),
-    el('button', { class: 'btn ghost sm', 'aria-label': 'Couleurs du planning', onclick: () => openColors(rerender), html: iconHtml('target') })
+    el('button', { class: 'btn ghost sm', 'aria-label': 'Couleurs du planning', onclick: () => openColors(rerender), html: iconHtml('palette') })
   ]));
-  root.appendChild(el('div', { class: 'pl-head' }, [
-    el('button', { class: 'pl-nav', onclick: () => go(-1), 'aria-label': 'Semaine précédente', html: iconHtml('chevl') }),
-    el('div', { class: 'pl-head-mid' }, [
-      el('div', { class: 'pl-week' }, `${title !== 'Semaine' ? title + ' · ' : ''}${fmtShort(week.monday)} – ${fmtShort(addDays(week.monday, 6))}`),
-      MODE_LABELS[week.mode] ? el('div', { class: 'pl-mode' }, MODE_LABELS[week.mode]) : null
-    ]),
-    el('button', { class: 'pl-nav', onclick: () => go(1), 'aria-label': 'Semaine suivante', html: iconHtml('chevr') })
-  ]));
+  root.appendChild(dayBar({
+    monday: week.monday, selected: week.days[view.day].date, today,
+    title: title !== 'Semaine' ? title : '', mode: MODE_LABELS[week.mode] || '',
+    prevDisabled: addDays(view.monday, -7) < MIN_MONDAY, nextDisabled: addDays(view.monday, 7) > MAX_MONDAY,
+    onWeek: go,
+    onTitle: () => { view.monday = mondayOf(today); view.day = null; rerender(); },
+    onDay: (k) => { view.day = week.days.findIndex(d => d.date === k); rerender(); },
+    dot: (k) => { const d = week.days.find(x => x.date === k); return d.events.length || examsOn(k).length || (d.period?.kind !== 'rest' && (d.info.vacation || d.info.holiday)); }
+  }));
   // Temps libre de la semaine et travail attendu (même calcul que les quêtes : temps libre × % des Options ;
   // avant la 1re semaine « dynamique », l'ancien objectif fixe).
   const goals = await weekGoalsFor(week.monday);
@@ -126,13 +136,9 @@ export async function renderPlanning(root) {
     root.appendChild(el('button', { type: 'button', class: 'pl-joker-note', onclick: () => openJoker(week, goals, rerender, jokers[0]) },
       [el('span', { html: iconHtml('star') }), `Joker : soirée du ${jd.label.toLowerCase()} ${parseKey(jd.date).getDate()} banalisée`]));
   }
-  root.appendChild(el('div', { class: 'pl-days' }, week.days.map((d, i) => el('button', {
-    class: `pl-day${i === view.day ? ' active' : ''}${d.date === today ? ' today' : ''}`,
-    onclick: () => { view.day = i; root.innerHTML = ''; renderPlanning(root); }
-  }, [el('span', {}, d.label.slice(0, 3)), el('b', {}, String(parseKey(d.date).getDate())),
-      el('i', { class: (d.events.length || (d.period?.kind !== 'rest' && (d.info.vacation || d.info.holiday))) ? 'on' : '' })]))));
 
-  root.appendChild(el('div', { class: 'pl-legend' }, PLAN_CATS.map(c => [c.label, `var(--ev-${c.key})`]).map(([l, c]) => el('span', { style: `--c:${c}` }, l))));
+  // Légende : le temps libre est calculé (jamais ajouté à la main), il n'y figure pas.
+  root.appendChild(el('div', { class: 'pl-legend' }, PLAN_CATS.filter(c => c.key !== 'libre').map(c => [c.label, `var(--ev-${c.key})`]).map(([l, c]) => el('span', { style: `--c:${c}` }, l))));
 
   if (week.unscheduled.length) {
     root.appendChild(el('div', { class: 'pl-card pl-colle pl-unsched pl-tap' }, [
@@ -144,6 +150,11 @@ export async function renderPlanning(root) {
   }
   const banner = periodBanner(week.days[view.day], rerender);
   if (banner) root.appendChild(banner);
+  for (const x of examsOn(week.days[view.day].date)) {   // échéances du jour (liées à l'Accueil) : toucher pour modifier
+    root.appendChild(el('button', { type: 'button', class: 'pl-card pl-echeance pl-tap', onclick: () => (String(x.id).startsWith('exam-') ? openEcheances(rerender) : openEcheanceEditor(x, async () => { await loadAllData(); rerender(); })) }, [
+      el('span', { class: 'pl-ech-ico', html: iconHtml(x.icon || 'calendar') }), el('div', { class: 'pl-body' }, [el('div', { class: 'pl-title' }, [x.name, el('span', { class: 'pl-chip' }, 'Échéance')])])
+    ]));
+  }
   root.appendChild(dayList(week.days[view.day], week.mode, (ev) => (ev.type === 'joker' ? openJoker(week, goals, rerender, ev) : openEditor(ev, week, rerender))));
   root.appendChild(addBtn('Ajouter un créneau', () => openEditor(null, week, rerender), 'pl-add'));
   if (isCurrentWeek(week.monday) && jokers.length < JOKERS_PER_WEEK && jokerChoices(week).length) {
@@ -209,6 +220,8 @@ async function openJoker(week, goals, rerender, ev = null) {
 // ── Édition d'un créneau (sans jamais toucher à l'emploi du temps de base) ───
 const field = (label, input) => el('label', { class: 'pl-field' }, [el('span', {}, label), input]);
 
+const dbPutExam = (e) => import('../core/db.js').then(m => m.dbPut('exams', e));
+
 function openEditor(ev, week, rerender) {
   const isNew = !ev;
   const cur = ev || { title: '', start: '', end: '', teacher: '', room: '', date: week.days[view.day].date };
@@ -218,9 +231,10 @@ function openEditor(ev, week, rerender) {
   const inDay = el('select', {}, DAY_LABELS.map((l, i) => el('option', i === dayIdx ? { value: i + 1, selected: 'selected' } : { value: i + 1 }, l)));
   const inStart = el('input', { type: 'time', value: cur.start || '' });
   const inEnd = el('input', { type: 'time', value: cur.end || '' });
-  let curCat = PLAN_CATS.some(c => c.key === cur.type) ? cur.type : 'autre';
+  const ADD_CATS = PLAN_CATS.filter(c => c.key !== 'libre');   // le temps libre est calculé, on ne l'ajoute pas à la main
+  let curCat = ADD_CATS.some(c => c.key === cur.type) ? cur.type : 'autre';
   // Catégories : pastille de couleur à gauche du nom ; les champs proposés dépendent de la catégorie.
-  const catBox = el('div', { class: 'pl-cats', role: 'radiogroup', 'aria-label': 'Catégorie' }, PLAN_CATS.map(c => el('button', {
+  const catBox = el('div', { class: 'pl-cats', role: 'radiogroup', 'aria-label': 'Catégorie' }, ADD_CATS.map(c => el('button', {
     type: 'button', role: 'radio', 'data-k': c.key, class: 'pl-cat' + (c.key === curCat ? ' on' : ''), 'aria-checked': String(c.key === curCat), onclick: () => setCat(c.key)
   }, [el('span', { class: 'pl-cat-dot', style: `background:var(--ev-${c.key})` }), c.label])));
   const inTeacher = el('input', { type: 'text', value: cur.teacher || '', placeholder: 'Professeur' });
@@ -228,11 +242,13 @@ function openEditor(ev, week, rerender) {
   const fTeacher = field('Professeur', inTeacher), fRoom = field('Salle', inRoom);
   const showsTeacher = () => curCat === 'cours' || curCat === 'colle';
   const showsRoom = () => curCat === 'cours' || curCat === 'colle' || curCat === 'ds';
+  const timeRow = el('div', { class: 'pl-row2' }, [field('Début', inStart), field('Fin', inEnd)]);
   function setCat(k) {
     const prev = curCat; curCat = k;
     catBox.querySelectorAll('.pl-cat').forEach(b => { const on = b.dataset.k === k; b.classList.toggle('on', on); b.setAttribute('aria-checked', String(on)); });
     fTeacher.hidden = !showsTeacher(); fRoom.hidden = !showsRoom();
-    const DEF = { pause: 'Pause repas', trajet: 'Retour à la maison' };   // intitulé proposé pour ces catégories
+    timeRow.hidden = k === 'echeance'; if (scopeBox) scopeBox.hidden = hintScope.hidden = k === 'echeance';
+    const DEF = { pause: 'Pause repas' };   // intitulé proposé pour ces catégories
     if (DEF[k] && (!inTitle.value.trim() || inTitle.value.trim() === DEF[prev])) inTitle.value = DEF[k];
     else if (!DEF[k] && DEF[prev] && inTitle.value.trim() === DEF[prev]) inTitle.value = '';
   }
@@ -242,6 +258,7 @@ function openEditor(ev, week, rerender) {
     el('button', { class: 'pl-seg active', onclick: (e) => setScope('week', e) }, 'Cette semaine'),
     el('button', { class: 'pl-seg', onclick: (e) => setScope('all', e) }, 'Toutes les semaines')
   ]) : null;
+  const hintScope = el('div', { class: 'pl-hint' }, 'S\u2019applique à :'); if (!scopeBox) hintScope.hidden = true;
   function setScope(v, e) { scope = v; scopeBox.querySelectorAll('.pl-seg').forEach(b => b.classList.toggle('active', b === e.currentTarget)); }
 
   const fields = () => ({ type: curCat, day: Number(inDay.value), start: inStart.value, end: inEnd.value, title: inTitle.value.trim(), teacher: showsTeacher() ? (inTeacher.value.trim() || null) : null, room: showsRoom() ? (inRoom.value.trim() || null) : null });
@@ -250,7 +267,13 @@ function openEditor(ev, week, rerender) {
 
   const save = async () => {
     const f = fields();
-    if (!f.title || !f.start || !f.end || f.end <= f.start) { inEnd.classList.add('pl-bad'); return; }
+    if (f.type === 'echeance') {   // une échéance n'a pas d'horaire : elle rejoint la liste de l'Accueil (store exams)
+      if (!f.title) { inTitle.classList.add('pl-bad'); return false; }
+      const date = addDays(week.monday, f.day - 1);
+      await dbPutExam({ id: `ech-${Date.now()}`, name: f.title, short: f.title.length > 16 ? f.title.slice(0, 15) + '…' : f.title, date, endDate: null, icon: 'book', enabled: true });
+      await loadAllData(); done(); return true;
+    }
+    if (!f.title || !f.start || !f.end || f.end <= f.start) { inEnd.classList.add('pl-bad'); return false; }
     const id = `ov-${Date.now()}`;
     if (isNew) await saveOverride({ id, scope, weekKey: week.monday, op: 'add', fields: f, createdAt: stamp() });
     else await saveOverride({ id, scope, weekKey: week.monday, op: 'modify', targetId: scope === 'all' ? ev.recurKey : ev.id, fields: f, createdAt: stamp() });
@@ -275,15 +298,16 @@ function openEditor(ev, week, rerender) {
     ]),
     el('div', { class: 'pl-form' }, [
       el('div', { class: 'pl-field' }, [el('span', {}, 'Catégorie'), catBox]), field('Intitulé', inTitle), field('Jour', inDay),
-      el('div', { class: 'pl-row2' }, [field('Début', inStart), field('Fin', inEnd)]),
+      timeRow,
       fTeacher, fRoom,
-      scopeBox ? el('div', { class: 'pl-hint' }, 'S\u2019applique à :') : null, scopeBox,
+      hintScope, scopeBox,
       el('button', { class: 'btn full', onclick: save }, 'Enregistrer'),
       !isNew ? el('button', { class: 'btn full danger', onclick: remove }, 'Supprimer') : null,
       (!isNew && ev.modified) ? el('button', { class: 'btn full', onclick: revert }, 'Rétablir l\u2019original') : null
     ])
   ]);
   fTeacher.hidden = !showsTeacher(); fRoom.hidden = !showsRoom();
+  timeRow.hidden = curCat === 'echeance'; if (scopeBox) scopeBox.hidden = hintScope.hidden = curCat === 'echeance';
   overlay.appendChild(modal);
   document.body.appendChild(overlay);
 }
@@ -322,6 +346,9 @@ function openColors(rerender) {
 
 // ── Périodes à horaires particuliers : bandeau du jour + réglage des horaires ───
 // Concours : repos, aucun objectif. Vacances / révisions : planning simplifié, modèle commun + réglage jour par jour.
+// Échéances actives couvrant une date (jour unique ou plage).
+const examsOn = (date) => State.exams.filter(e => e.enabled !== false && date >= e.date && date <= (e.endDate || e.date));
+
 function periodBanner(day, rerender) {
   const per = day.period;
   if (!per) return null;
@@ -377,7 +404,7 @@ function openBlocks({ title, sub, blocks, save, reset, resetLabel, rerender }) {
     const ok = rows.every(r => r.start && r.end && r.end > r.start);
     const sorted = [...rows].sort((a, b) => a.start.localeCompare(b.start));
     const overlap = sorted.some((r, i) => i > 0 && r.start < sorted[i - 1].end);
-    if (!ok || overlap) { msg.textContent = !ok ? 'Chaque bloc doit finir après son début.' : 'Les blocs ne doivent pas se chevaucher.'; msg.classList.add('pl-bad-t'); return; }
+    if (!ok || overlap) { msg.textContent = !ok ? 'Chaque bloc doit finir après son début.' : 'Les blocs ne doivent pas se chevaucher.'; msg.classList.add('pl-bad-t'); return false; }
     await save(sorted.map(r => ({ start: r.start, end: r.end, kind: r.kind })));
     finish();
   };

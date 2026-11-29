@@ -61,7 +61,7 @@ export async function renderCaracPanels(root, extras = {}) {
     const dd = Math.round(p.projected * 10) / 10 - Math.round(p.current * 10) / 10;   // même arrondi que l'affichage
     const delta = dd > 0.04 ? `<span class="hn-delta up">${iconHtml('up')}+${f1(dd)}</span>` : dd < -0.04 ? `<span class="hn-delta down">${iconHtml('down')}${f1(dd)}</span>` : '<span class="hn-delta eq">=</span>';
     const allFull = p.comps.every(x => x.score != null && x.share > 0 && ratioOf(x.info) >= 100);
-    const card = el('div', { class: 'hn-card' + (allFull ? ' done' : ''), style: `--hn-c:${COLORS[c.icon] || c.color};` });
+    const card = el('div', { class: 'hn-card' + (allFull ? ' done' : ''), style: `--hn-c:${COLORS[c.icon] || (/^#[0-9a-f]{6}$/i.test(c.color || "") && window.DUPalette ? window.DUPalette.tint(c.color) : c.color)};` });
     card.innerHTML = `
       <div class="hn-head">
         <span class="hn-ico">${iconHtml(c.icon)}</span>
