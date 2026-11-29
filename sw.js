@@ -4,8 +4,8 @@
 // et se met à jour automatiquement dès qu'une nouvelle version est déployée.
 // ============================================================================
 
-// v5.0 : notifications personnalisées (jours au choix, répétition hebdomadaire ou unique)
-const VERSION = 'dailyup-v5-0';
+// v5.1 (utilisateur, contenu 5.2 sans page Nouveautés) : page « Nouveautés » au premier lancement après une mise à jour
+const VERSION = 'dailyup-v5-1';
 // Cache des bibliothèques externes (MapLibre, Chart.js, polices) : jamais supprimé lors d'une mise à jour
 // de l'app, pour que la carte et les graphiques marchent hors ligne dès la 1re ouverture en ligne.
 const CDN_CACHE = 'orion-cdn-v1';
@@ -54,7 +54,7 @@ const ASSETS = [
   './js/pages/caracs-settings.js',
   './js/pages/home.js',
   './js/pages/options.js',
-  './js/pages/onboarding.js', './js/pages/hours-editor.js',
+  './js/pages/onboarding.js', './js/pages/hours-editor.js', './js/pages/whatsnew.js',
   './js/pages/planning.js',
   './js/pages/profile.js',
   './js/pages/quests.js',
@@ -62,6 +62,8 @@ const ASSETS = [
   './js/pages/sport.js',
   './js/pages/stats.js',
   './js/ui/helpers.js',
+  './js/ui/day-bar.js',
+  './js/palette.js',
   './js/ui/icons.js',
   './js/ui/router.js',
   './manifest.json',
@@ -71,6 +73,9 @@ const ASSETS = [
   './icons/orion-512.png?v=8',
   './icons/orion-maskable-512.png?v=8',
   './icons/badge.png',
+  // Icônes par palette (generer_icones_palettes.py) ; badge.png est blanc (masque) : pas de version par palette.
+  ...['ocean', 'foret', 'amethyste', 'rose', 'lagon'].flatMap(p =>
+    ['logo', 'orion-192', 'orion-512', 'orion-maskable-512', 'orion-favicon'].map(f => `./icons/${p}/${f}.png`)),
   './icons/ui/tab-planning.png',
   './icons/ui/tab-planning-mono.png',
   './icons/ui/tab-todo.png',
