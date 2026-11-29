@@ -8,7 +8,7 @@ const KEY = 'userPrefs';
 // hours : null = horaires d'origine ; sinon 7 jours (lundi → dimanche) { bed, end } en minutes depuis minuit (bed peut dépasser 1440).
 // colles : false = emploi du temps de la classe sans les colles du groupe 8.
 // theme : 'dark' (par défaut) | 'light'. planColors : couleurs du planning choisies par l'utilisateur (clé = catégorie).
-const DEFAULTS = { v: 1, sport: true, gamify: true, onboarded: false, hours: null, colles: true, who: 'thomas', theme: 'dark', planColors: {}, periodTemplate: null, periodDays: {} };
+const DEFAULTS = { v: 1, sport: true, gamify: true, onboarded: false, hours: null, colles: true, who: 'thomas', theme: 'dark', palette: 'cuivre', deadline: true, planColors: {}, periodTemplate: null, periodDays: {} };
 // Planning simplifié des vacances et révisions : blocs { start, end, kind: 'work' | 'pause' } ; hors blocs = soirée libre (ni affichée ni comptée).
 // periodTemplate : modèle commun à toutes ces périodes (null = modèle par défaut) ; periodDays : blocs propres à une date.
 export const DEFAULT_PERIOD_BLOCKS = [
@@ -22,7 +22,7 @@ const validBlocks = (b) => Array.isArray(b) && b.every(x => x && TIME_RE.test(x.
 export const DEFAULT_HOURS = () => [22 * 60, 22 * 60, 22 * 60, 22 * 60, 22 * 60, 17 * 60 + 30, 18 * 60].map(end => ({ bed: 23 * 60 + 30, end }))   // fins de travail d'origine du planning;
 let cache = null;
 
-const clean = (v) => ({ ...DEFAULTS, ...(v || {}), v: 1, sport: v?.sport !== false, gamify: v?.gamify !== false, colles: v?.colles !== false, who: COLLE_PROGRAMS[v?.who] ? v.who : 'thomas', hours: Array.isArray(v?.hours) && v.hours.length === 7 ? v.hours : null, theme: v?.theme === 'light' ? 'light' : 'dark', planColors: (v?.planColors && typeof v.planColors === 'object') ? v.planColors : {}, periodTemplate: validBlocks(v?.periodTemplate), periodDays: Object.fromEntries(Object.entries(v?.periodDays || {}).map(([k, b]) => [k, validBlocks(b)]).filter(([, b]) => b)) });
+const clean = (v) => ({ ...DEFAULTS, ...(v || {}), v: 1, sport: v?.sport !== false, gamify: v?.gamify !== false, colles: v?.colles !== false, who: COLLE_PROGRAMS[v?.who] ? v.who : 'thomas', hours: Array.isArray(v?.hours) && v.hours.length === 7 ? v.hours : null, theme: v?.theme === 'light' ? 'light' : 'dark', palette: typeof v?.palette === 'string' ? v.palette : 'cuivre', deadline: v?.deadline !== false, planColors: (v?.planColors && typeof v.planColors === 'object') ? v.planColors : {}, periodTemplate: validBlocks(v?.periodTemplate), periodDays: Object.fromEntries(Object.entries(v?.periodDays || {}).map(([k, b]) => [k, validBlocks(b)]).filter(([, b]) => b)) });
 
 export async function loadPrefs() { if (!cache) cache = clean((await dbGet('meta', KEY))?.value); return cache; }
 export const prefsNow = () => cache || (cache = clean(null));
@@ -30,6 +30,7 @@ export const sportOn = () => prefsNow().sport;
 // Programme de colles choisi (Thomas = groupe 8, Daphné = groupe 11, Valentin = groupe 10).
 export const colleProgramNow = () => COLLE_PROGRAMS[prefsNow().who] || COLLE_PROGRAMS.thomas;
 export const gamifyOn = () => prefsNow().gamify;
+export const deadlineOn = () => prefsNow().deadline;
 
 export async function savePrefs(patch) {
   cache = clean({ ...prefsNow(), ...patch });
@@ -52,13 +53,13 @@ export const PLAN_CATS = [
   { key: 'cours', label: 'Cours', def: '#8C8579' },
   { key: 'colle', label: 'Colle', def: '#C8814A' },
   { key: 'ds',    label: 'DS',    def: '#D95F36' },
+  { key: 'echeance', label: 'Échéance', def: '#E3B089' },
   { key: 'pause', label: 'Pause repas', def: '#7A7468' },
-  { key: 'trajet', label: 'Trajet', def: '#6F8089' },   // retour à la maison : comme une pause, hors temps libre de travail
   { key: 'libre', label: 'Temps libre', def: '#6F6859' },
   { key: 'autre', label: 'Autre', def: '#B0705A' }
 ];
 export const PLAN_SWATCHES = ['#8C8579', '#C8814A', '#D95F36', '#B5703B', '#E3B089', '#B0705A', '#9C6335', '#C8975A', '#6F6859', '#B8453A'];
-export const planColor = (key) => prefsNow().planColors?.[key] || PLAN_CATS.find(c => c.key === key)?.def || '#8C8579';
+export const planColor = (key) => prefsNow().planColors?.[key] || (window.DUPalette?.tint(PLAN_CATS.find(c => c.key === key)?.def || '#8C8579')) || '#8C8579';
 export function applyPlanColors() {
   const st = document.documentElement.style;
   for (const c of PLAN_CATS) st.setProperty(`--ev-${c.key}`, planColor(c.key));
@@ -68,6 +69,7 @@ export function applyPlanColors() {
 export function applyPrefsToShell() {
   document.querySelectorAll('.tab[data-route="sport"]').forEach(t => { t.hidden = !sportOn(); });
   applyTheme();
+  if (window.DUPalette && window.DUPalette.current() !== prefsNow().palette) { window.DUPalette.apply(prefsNow().palette); location.reload(); return; }   // palette des préférences ≠ celle affichée : on recolore tout
   applyPlanColors();
 }
 
