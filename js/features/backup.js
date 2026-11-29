@@ -530,7 +530,7 @@ function openNotificationModal(existing, onDone) {
       <div class="nt-chips">${DAY_PRESETS.map(([l], i) => `<button type="button" class="nt-chip nt-preset" data-i="${i}">${l}</button>`).join('')}</div>
       <label class="nt-daily mt-3"><input class="nt-repeat" type="checkbox" ${existing ? (existing.repeat ? 'checked' : '') : 'checked'} /> Répéter chaque semaine</label>
       <div class="dim text-xs mt-1 nt-sum"></div>
-      <div class="dim text-xs mt-2 nt-err" style="color:#c4584a;"></div>
+      <div class="dim text-xs mt-2 nt-err" style="color:var(--danger);"></div>
       ${existing ? `<button type="button" class="btn ghost sm nt-del mt-2">${iconHtml('close')} Supprimer cette notification</button>` : ''}
       <div class="cs-actions">
         <button class="btn ghost nt-cancel">Annuler</button>

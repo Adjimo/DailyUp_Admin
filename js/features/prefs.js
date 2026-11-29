@@ -45,7 +45,7 @@ export function applyTheme(t = themeNow()) {
   const light = t === 'light';
   document.documentElement.dataset.theme = light ? 'light' : 'dark';
   try { localStorage.setItem('dailyup-theme', light ? 'light' : 'dark'); } catch {}
-  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', light ? '#F4EFE7' : '#121212');
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', light ? (window.DUPalette ? window.DUPalette.tint('#FFFDF9') : '#FFFDF9') : '#121212');
 }
 
 // Couleurs du planning : catégories modifiables (cours, colle, DS, temps libre) + « autre » pour les créneaux ajoutés.
@@ -59,7 +59,7 @@ export const PLAN_CATS = [
   { key: 'autre', label: 'Autre', def: '#B0705A' }
 ];
 export const PLAN_SWATCHES = ['#8C8579', '#C8814A', '#D95F36', '#B5703B', '#E3B089', '#B0705A', '#9C6335', '#C8975A', '#6F6859', '#B8453A'];
-export const planColor = (key) => prefsNow().planColors?.[key] || ({ echeance: 'or', autre: 'lettres' }[key] && window.DUPalette?.role({ echeance: 'or', autre: 'lettres' }[key])) || (window.DUPalette?.tint(PLAN_CATS.find(c => c.key === key)?.def || '#8C8579')) || '#8C8579';
+export const planColor = (key) => prefsNow().planColors?.[key] || (key === 'ds' && '#D95F36') || ({ echeance: 'or', autre: 'lettres' }[key] && window.DUPalette?.role({ echeance: 'or', autre: 'lettres' }[key])) || (window.DUPalette?.tint(PLAN_CATS.find(c => c.key === key)?.def || '#8C8579')) || '#8C8579';
 export function applyPlanColors() {
   const st = document.documentElement.style;
   for (const c of PLAN_CATS) st.setProperty(`--ev-${c.key}`, planColor(c.key));
