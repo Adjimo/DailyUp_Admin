@@ -15,7 +15,7 @@ import { loadAll } from '../features/seed.js';
 import { getCaracSettings, recomputeCaracs, weekGoals } from '../features/caracs.js';
 import { weekGoalsFor } from '../features/work-goals.js';
 import { State } from '../core/state.js';
-import { openEcheanceEditor, openEcheances } from './echeances.js';
+import { echeanceForm, examMode, openEcheanceEditor, openEcheances } from './echeances.js';
 import { loadAll as loadAllData } from '../features/seed.js';
 import { DEFAULT_PERIOD_BLOCKS, PLAN_CATS, PLAN_SWATCHES, applyPlanColors, periodBlocksFor, planColor, prefsNow, savePrefs } from '../features/prefs.js';
 
@@ -120,6 +120,7 @@ async function buildPlanning(root, rerender) {
   }));
   // Temps libre de la semaine et travail attendu (même calcul que les quêtes : temps libre × % des Options ;
   // avant la 1re semaine « dynamique », l'ancien objectif fixe).
+  if (pendingEcheance) { pendingEcheance = false; setTimeout(() => openEditor(null, week, rerender, { cat: 'echeance' }), 350); }
   const goals = await weekGoalsFor(week.monday);
   const pct = (await getCaracSettings()).workPct;
   const allRest = week.days.every(d => d.period?.kind === 'rest');   // semaine de concours : repos
@@ -150,12 +151,13 @@ async function buildPlanning(root, rerender) {
   }
   const banner = periodBanner(week.days[view.day], rerender);
   if (banner) root.appendChild(banner);
-  for (const x of examsOn(week.days[view.day].date)) {   // échéances du jour (liées à l'Accueil) : toucher pour modifier
-    root.appendChild(el('button', { type: 'button', class: 'pl-card pl-echeance pl-tap', onclick: () => (String(x.id).startsWith('exam-') ? openEcheances(rerender) : openEcheanceEditor(x, async () => { await loadAllData(); rerender(); })) }, [
-      el('span', { class: 'pl-ech-ico', html: iconHtml(x.icon || 'calendar') }), el('div', { class: 'pl-body' }, [el('div', { class: 'pl-title' }, [x.name, el('span', { class: 'pl-chip' }, 'Échéance')])])
+  for (const x of examsOn(week.days[view.day].date).filter(e => examMode(e) !== 'time')) {   // journées entières et périodes : bandeau (les horaires précis sont des blocs de la grille)
+    const span = x.endDate ? `${parseKey(x.date).getDate()} – ${parseKey(x.endDate).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })}` : null;
+    root.appendChild(el('button', { type: 'button', class: 'pl-card pl-echeance pl-tap', onclick: () => openExam(x, rerender) }, [
+      el('span', { class: 'pl-ech-ico', html: iconHtml(x.icon || 'calendar') }), el('div', { class: 'pl-body' }, [el('div', { class: 'pl-title' }, [x.name, el('span', { class: 'pl-chip' }, span || 'Journée')])])
     ]));
   }
-  root.appendChild(dayList(week.days[view.day], week.mode, (ev) => (ev.type === 'joker' ? openJoker(week, goals, rerender, ev) : openEditor(ev, week, rerender))));
+  root.appendChild(dayList(week.days[view.day], week.mode, (ev) => (ev.type === 'joker' ? openJoker(week, goals, rerender, ev) : ev.type === 'echeance' ? openExam(State.exams.find(x => x.id === ev.examId), rerender) : openEditor(ev, week, rerender))));
   root.appendChild(addBtn('Ajouter un créneau', () => openEditor(null, week, rerender), 'pl-add'));
   if (isCurrentWeek(week.monday) && jokers.length < JOKERS_PER_WEEK && jokerChoices(week).length) {
     root.appendChild(el('button', { type: 'button', class: 'add-btn pl-add pl-joker-btn', onclick: () => openJoker(week, goals, rerender) }, [el('span', { class: 'add-plus', html: iconHtml('star') }), ' Utiliser mon joker']));
@@ -220,9 +222,19 @@ async function openJoker(week, goals, rerender, ev = null) {
 // ── Édition d'un créneau (sans jamais toucher à l'emploi du temps de base) ───
 const field = (label, input) => el('label', { class: 'pl-field' }, [el('span', {}, label), input]);
 
+// Toucher une échéance : les concours d'origine ouvrent la liste (interrupteurs), les autres leur éditeur.
+function openExam(x, rerender) {
+  if (!x) return;
+  if (String(x.id).startsWith('exam-')) openEcheances(rerender);
+  else openEcheanceEditor(x, async () => { await loadAllData(); rerender(); });
+}
+// Depuis « + Ajouter une échéance » (page échéances) : le Planning s'ouvre et l'éditeur est déjà sur la catégorie Échéance.
+let pendingEcheance = false;
+export function startNewEcheance() { pendingEcheance = true; }
+
 const dbPutExam = (e) => import('../core/db.js').then(m => m.dbPut('exams', e));
 
-function openEditor(ev, week, rerender) {
+function openEditor(ev, week, rerender, opts = {}) {
   const isNew = !ev;
   const cur = ev || { title: '', start: '', end: '', teacher: '', room: '', date: week.days[view.day].date };
   const dayIdx = cur.date ? Math.max(0, Math.round((parseKey(cur.date) - parseKey(week.monday)) / 86400000)) : view.day;
@@ -232,7 +244,10 @@ function openEditor(ev, week, rerender) {
   const inStart = el('input', { type: 'time', value: cur.start || '' });
   const inEnd = el('input', { type: 'time', value: cur.end || '' });
   const ADD_CATS = PLAN_CATS.filter(c => c.key !== 'libre');   // le temps libre est calculé, on ne l'ajoute pas à la main
-  let curCat = ADD_CATS.some(c => c.key === cur.type) ? cur.type : 'autre';
+  let curCat = ADD_CATS.some(c => c.key === (opts.cat || cur.type)) ? (opts.cat || cur.type) : 'autre';
+  const echForm = echeanceForm(null, { date: cur.date });
+  const fTitle = field('Intitulé', inTitle), fDay = field('Jour', inDay);
+  const syncEch = () => { const e = curCat === 'echeance'; fTitle.hidden = fDay.hidden = timeRow.hidden = e; echForm.node.hidden = !e; if (scopeBox) scopeBox.hidden = hintScope.hidden = e; };
   // Catégories : pastille de couleur à gauche du nom ; les champs proposés dépendent de la catégorie.
   const catBox = el('div', { class: 'pl-cats', role: 'radiogroup', 'aria-label': 'Catégorie' }, ADD_CATS.map(c => el('button', {
     type: 'button', role: 'radio', 'data-k': c.key, class: 'pl-cat' + (c.key === curCat ? ' on' : ''), 'aria-checked': String(c.key === curCat), onclick: () => setCat(c.key)
@@ -247,7 +262,7 @@ function openEditor(ev, week, rerender) {
     const prev = curCat; curCat = k;
     catBox.querySelectorAll('.pl-cat').forEach(b => { const on = b.dataset.k === k; b.classList.toggle('on', on); b.setAttribute('aria-checked', String(on)); });
     fTeacher.hidden = !showsTeacher(); fRoom.hidden = !showsRoom();
-    timeRow.hidden = k === 'echeance'; if (scopeBox) scopeBox.hidden = hintScope.hidden = k === 'echeance';
+    syncEch();
     const DEF = { pause: 'Pause repas' };   // intitulé proposé pour ces catégories
     if (DEF[k] && (!inTitle.value.trim() || inTitle.value.trim() === DEF[prev])) inTitle.value = DEF[k];
     else if (!DEF[k] && DEF[prev] && inTitle.value.trim() === DEF[prev]) inTitle.value = '';
@@ -267,10 +282,9 @@ function openEditor(ev, week, rerender) {
 
   const save = async () => {
     const f = fields();
-    if (f.type === 'echeance') {   // une échéance n'a pas d'horaire : elle rejoint la liste de l'Accueil (store exams)
-      if (!f.title) { inTitle.classList.add('pl-bad'); return false; }
-      const date = addDays(week.monday, f.day - 1);
-      await dbPutExam({ id: `ech-${Date.now()}`, name: f.title, short: f.title.length > 16 ? f.title.slice(0, 15) + '…' : f.title, date, endDate: null, icon: 'book', enabled: true });
+    if (f.type === 'echeance') {   // l'échéance rejoint le store exams (liste de l'Accueil) avec ses propres champs
+      const rec = echForm.build(); if (!rec) return false;
+      await dbPutExam({ ...rec, id: `ech-${Date.now()}`, enabled: true });
       await loadAllData(); done(); return true;
     }
     if (!f.title || !f.start || !f.end || f.end <= f.start) { inEnd.classList.add('pl-bad'); return false; }
@@ -297,7 +311,7 @@ function openEditor(ev, week, rerender) {
       el('button', { class: 'gpx-preview-close', 'aria-label': 'Fermer', onclick: close, html: iconHtml('close') })
     ]),
     el('div', { class: 'pl-form' }, [
-      el('div', { class: 'pl-field' }, [el('span', {}, 'Catégorie'), catBox]), field('Intitulé', inTitle), field('Jour', inDay),
+      el('div', { class: 'pl-field' }, [el('span', {}, 'Catégorie'), catBox]), fTitle, fDay, echForm.node,
       timeRow,
       fTeacher, fRoom,
       hintScope, scopeBox,
@@ -307,7 +321,7 @@ function openEditor(ev, week, rerender) {
     ])
   ]);
   fTeacher.hidden = !showsTeacher(); fRoom.hidden = !showsRoom();
-  timeRow.hidden = curCat === 'echeance'; if (scopeBox) scopeBox.hidden = hintScope.hidden = curCat === 'echeance';
+  syncEch();
   overlay.appendChild(modal);
   document.body.appendChild(overlay);
 }

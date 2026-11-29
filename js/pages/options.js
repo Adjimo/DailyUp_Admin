@@ -1,4 +1,4 @@
-// Page Options (rouage de l'Accueil) : Gamification et Sport (interrupteurs), puis dépliants Objectifs, Rappels, Sauvegarde
+// Page Options (rouage de l'Accueil) : toutes les lignes ont la même bande ; dépliants (Apparence, Couleurs, Objectifs, Horaires, Rappels, Sauvegarde) ou interrupteur seul (Gamification, Échéance, Sport)
 import { el, showToast } from '../ui/helpers.js';
 import { iconHtml } from '../ui/icons.js';
 import { navigate } from '../ui/router.js';
@@ -17,10 +17,11 @@ export function renderOptions(root) {
     el('button', { class: 'btn ghost sm', onclick: () => navigate('home') }, '← Accueil'),
     el('h1', { class: 'opt-title', html: iconHtml('gear') + ' Options' })
   ]));
-  const row = (key, icon, title, hint, after) => {
+  // Bande identique aux dépliants (même hauteur, même icône) : interrupteur à droite, rien à déplier (Gamification, Échéance, Sport)
+  const row = (key, icon, title, after) => {
     const on = prefsNow()[key];
-    return el('div', { class: 'card mb-3 opt-pref' }, [el('div', { class: 'flex between' }, [
-      el('div', { class: 'opt-pref-t' }, [el('span', { class: 'opt-pico', html: iconHtml(icon) }), el('div', {}, [el('b', {}, title), el('small', { class: 'mute', style: 'display:block' }, hint)])]),
+    return el('div', { class: 'card mb-3 cs-fold opt-fold opt-switch' }, [el('div', { class: 'cs-fold-head' }, [
+      el('span', { html: iconHtml(icon) }), el('span', {}, title),
       el('button', { type: 'button', class: 'sw' + (on ? ' on' : ''), role: 'switch', 'aria-checked': String(on), 'aria-label': title, onclick: async () => {
         await savePrefs({ [key]: !prefsNow()[key] });
         if (after) await after();
@@ -28,38 +29,36 @@ export function renderOptions(root) {
       } }, [el('span', { class: 'sw-knob' })])
     ])]);
   };
+  // Dépliant standard : bande + contenu rempli une fois les préférences chargées
+  const fold = (icon, title, fill) => {
+    const d = el('details', { class: 'card mb-3 cs-fold opt-fold' }, [el('summary', { class: 'cs-fold-head', html: iconHtml(icon) + '<span>' + title + '</span>' })]);
+    loadPrefs().then(() => d.appendChild(el('div', { class: 'cs-card' }, fill()))).catch(() => {});
+    return d;
+  };
   // Apparence : mode sombre (par défaut) ou mode clair
-  const themeCard = el('div', { class: 'card mb-3 opt-pref' });
-  page.appendChild(themeCard);
-  loadPrefs().then(() => {
+  page.appendChild(fold('sunrise', 'Apparence', () => {
     const cur = prefsNow().theme;
-    const seg = (val, label) => el('button', { type: 'button', class: 'pl-seg' + (cur === val ? ' active' : ''), 'aria-pressed': String(cur === val), onclick: async () => { await savePrefs({ theme: val }); navigate('options'); } }, label);
-    themeCard.append(
-      el('div', { class: 'opt-pref-t' }, [el('span', { class: 'opt-pico', html: iconHtml('moon') }), el('div', {}, [el('b', {}, 'Apparence'), el('small', { class: 'mute', style: 'display:block' }, 'Mode sombre ou mode clair')])]),
-      el('div', { class: 'pl-scope opt-theme' }, [seg('dark', 'Sombre'), seg('light', 'Clair')])
-    );
-  });
+    const seg = (val, label) => el('button', { type: 'button', class: 'pl-seg' + (cur === val ? ' active' : ''), 'aria-pressed': String(cur === val), onclick: async () => { await savePrefs({ theme: val }); location.reload(); } }, label);
+    return [el('div', { class: 'pl-scope opt-theme' }, [seg('dark', 'Sombre'), seg('light', 'Clair')])];
+  }));
   // Couleurs : palette d'accent (le fond reste sombre ou clair selon l'apparence). Rechargement pour tout recolorer d'un coup.
-  const palCard = el('div', { class: 'card mb-3 opt-pref opt-pal' });
-  page.appendChild(palCard);
-  loadPrefs().then(() => {
+  page.appendChild(fold('palette', 'Couleurs', () => {
     const cur = prefsNow().palette;
-    palCard.append(
-      el('div', { class: 'opt-pref-t' }, [el('span', { class: 'opt-pico', html: iconHtml('palette') }), el('div', {}, [el('b', {}, 'Couleurs'), el('small', { class: 'mute', style: 'display:block' }, 'Palette des accents, icônes et logo')])]),
+    return [
       el('div', { class: 'pal-grid', role: 'radiogroup', 'aria-label': 'Palette de couleurs' }, (window.DUPalette?.list || []).map(p => el('button', {
         type: 'button', role: 'radio', class: 'pal-opt' + (p.id === cur ? ' on' : ''), 'aria-checked': String(p.id === cur), 'aria-label': p.label,
         onclick: async () => { if (p.id === cur) return; await savePrefs({ palette: p.id }); location.reload(); }
       }, [el('span', { class: 'pal-dot', style: `--pc:${p.accent}` }), el('span', { class: 'pal-name' }, p.label)]))),
-      el('small', { class: 'mute', style: 'display:block;margin-top:8px' }, 'Icône de l’écran d’accueil : sur iPhone, supprime puis réajoute l’app pour qu’elle change.')
-    );
-  });
+      el('div', { class: 'cs-hint' }, 'Icône de l’écran d’accueil : sur iPhone, supprime puis réajoute l’app pour qu’elle change.')
+    ];
+  }));
   const switches = el('div', {});
   page.appendChild(switches);
-  loadPrefs().then(() => {   // interrupteurs sans dépliant : Gamification et Sport
+  loadPrefs().then(() => {   // interrupteurs sans dépliant : Gamification, Échéance et Sport
     switches.append(
-      row('gamify', 'sparkles', 'Gamification', 'Niveau, toile des caractéristiques et notes /20'),
-      row('deadline', 'calendar', 'Prochaine échéance', 'Carte d\u2019échéance sur l\u2019Accueil (concours, partiels…)'),
-      row('sport', 'run', 'Sport', 'Onglet Sport, compétence Dextérité et quête de sorties', () => recomputeCaracs().catch(() => {}))
+      row('gamify', 'sparkles', 'Gamification'),
+      row('deadline', 'calendar', 'Prochaine échéance'),
+      row('sport', 'run', 'Sport', () => recomputeCaracs().catch(() => {}))
     );
   });
   // Ordre fixe : conteneurs créés d'avance, remplis ensuite (un bloc en erreur ne bloque jamais les autres).
