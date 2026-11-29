@@ -4,12 +4,12 @@
 // Le fond reste sombre (ou clair) : seules les couleurs principales changent.
 (function () {
   var LIST = [
-    { id: 'cuivre',    label: 'Cuivre',      accent: '#C8814A' },
-    { id: 'ocean',     label: 'Océan',       accent: '#5B9BD5' },
-    { id: 'foret',     label: 'Forêt',       accent: '#5FA77A' },
-    { id: 'amethyste', label: 'Améthyste',   accent: '#9B7BE0' },
-    { id: 'rose',      label: 'Rose poudré', accent: '#D9728F' },
-    { id: 'lagon',     label: 'Lagon',       accent: '#3FB8B0' }
+    { id: 'cuivre',    label: 'Cuivre',      accent: '#C8814A', sec: { maths: '#E39A3B', physique: '#D2694B', si: '#D4735F', langues: '#D9728F', lettres: '#D68F86', sport: '#E0794A', nuit: '#E8D3A0', or: '#F0B93B' } },
+    { id: 'ocean',     label: 'Océan',       accent: '#5B9BD5', sec: { maths: '#4FB3E8', physique: '#6C7FE0', si: '#3FB8B0', langues: '#E59AA8', lettres: '#A79BE6', sport: '#F2A65A', nuit: '#C9D8EA', or: '#F2CF6B' } },
+    { id: 'foret',     label: 'Forêt',       accent: '#5FA77A', sec: { maths: '#A6C85A', physique: '#4FA3A0', si: '#D9A55B', langues: '#E08A6E', lettres: '#C7B27A', sport: '#7FC48F', nuit: '#D8E3C9', or: '#E9C46A' } },
+    { id: 'amethyste', label: 'Améthyste',   accent: '#9B7BE0', sec: { maths: '#C77DDB', physique: '#6F8EF0', si: '#5BC0C8', langues: '#E58FB4', lettres: '#B9A7F0', sport: '#F0A26B', nuit: '#D9D0F2', or: '#F2CF6B' } },
+    { id: 'rose',      label: 'Rose poudré', accent: '#D9728F', sec: { maths: '#E8956B', physique: '#B07AD9', si: '#6FB5C9', langues: '#F2A7B8', lettres: '#C98BA0', sport: '#F08A5D', nuit: '#F1DCD6', or: '#EFC27A' } },
+    { id: 'lagon',     label: 'Lagon',       accent: '#3FB8B0', sec: { maths: '#4FA8E0', physique: '#7DD3A8', si: '#F0B05A', langues: '#EF8A7A', lettres: '#9FC7E8', sport: '#6FC27D', nuit: '#CFE9E6', or: '#F4D06F' } }
   ];
   var REF = '#C8814A';
   // Teintes d'origine du CSS à décaler (générées depuis style.css).
@@ -47,6 +47,19 @@
     if (c[1] < 0.12) return rgb;
     var f = 4 * c[2] * (1 - c[2]);   // décalage de clarté atténué près du blanc et du noir : les fonds (clair ou sombre) gardent leur clarté
     return toRgb((c[0] + T.dh + 360) % 360, clamp(c[1] * T.rs), clamp(c[2] + T.dl * f * f));
+  }
+  // Couleur de rôle (matières, sport, nuit, or) propre à la palette ; null pour le Cuivre d'origine (couleurs historiques inchangées).
+  // En thème clair, les teintes trop pâles sont assombries pour rester lisibles (contraste ≥ 3:1 sur le fond).
+  function lum(rgb) { var f = function (v) { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }; return 0.2126 * f(rgb[0]) + 0.7152 * f(rgb[1]) + 0.0722 * f(rgb[2]); }
+  function role(name) {
+    var hex = cur.sec && cur.id !== 'cuivre' ? cur.sec[name] : null;
+    if (!hex) return null;
+    if (document.documentElement.dataset.theme === 'light') {
+      var h = toHsl(hex), l = h[2], rgb = hexRgb(hex);
+      while (lum(rgb) > 0.25 && l > 0.2) { l -= 0.02; rgb = toRgb(h[0], h[1], l); }
+      return '#' + hex2(rgb[0]) + hex2(rgb[1]) + hex2(rgb[2]);
+    }
+    return hex;
   }
   function apply(id) {
     cur = LIST.filter(function (p) { return p.id === id; })[0] || LIST[0];
@@ -87,7 +100,7 @@
       man.href = URL.createObjectURL(new Blob([JSON.stringify(m)], { type: 'application/manifest+json' }));
     }).catch(function () {});
   }
-  window.DUPalette = { list: LIST, apply: apply, tint: tint, icon: icon, current: function () { return cur.id; } };
+  window.DUPalette = { list: LIST, apply: apply, tint: tint, role: role, icon: icon, current: function () { return cur.id; } };
   var saved = 'cuivre'; try { saved = localStorage.getItem('dailyup-palette') || 'cuivre'; } catch (e) {}
   apply(saved);
   document.addEventListener('DOMContentLoaded', applyIcons);
