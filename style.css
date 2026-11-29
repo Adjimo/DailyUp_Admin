@@ -2217,3 +2217,7 @@ html.scroll-lock, body.scroll-lock { overflow: hidden; overscroll-behavior: none
 .pl-form-in { display: flex; flex-direction: column; gap: 10px; }
 .ech-check { display: flex; align-items: center; gap: 8px; cursor: pointer; }
 .ech-dl { flex: 1 1 90px; font-size: .82rem; text-transform: capitalize; }
+
+/* Nouveautés : fenêtre verrouillée (pas de tirer-pour-rafraîchir, pas de défilement de la page dessous) */
+.wn-overlay, .wn-overlay .gpx-preview-modal { overscroll-behavior: none; touch-action: none; }
+.wn-overlay .wn-scroll { overscroll-behavior: contain; touch-action: pan-y; }
