@@ -2191,3 +2191,24 @@ summary.cs-fold-head:active { transform: scale(.99); background-color: rgba(var(
 .ech-main { display: flex; align-items: center; gap: 10px; text-align: left; flex: 1; min-width: 0; color: var(--text); }
 .pl-card.pl-echeance { --ev: var(--ev-echeance); width: 100%; align-items: center; gap: 10px; text-align: left; margin-bottom: 8px; }
 .pl-ech-ico { width: 22px; height: 22px; color: var(--ev-echeance); }
+
+/* v5.2 : Options, toutes les bandes à la même taille ; interrupteur à droite sans chevron */
+.opt-fold > .cs-fold-head { min-height: 54px; box-sizing: border-box; }
+.opt-switch > .cs-fold-head { cursor: default; }
+.opt-switch > .cs-fold-head::after { content: none; }
+.opt-switch > .cs-fold-head .sw { margin-left: auto; }
+.opt-fold .opt-theme { flex: none; width: 100%; }
+.opt-fold .cs-hint { margin-top: 8px; }
+
+/* v5.2 : cartes tactiles de l'Accueil (même retour que les .btn) ; fond verrouillé sous la page échéances */
+.hm-tap { position: relative; overflow: hidden; transition: transform .12s ease; -webkit-tap-highlight-color: transparent; }
+.hm-tap:active { transform: scale(.97); }
+html.scroll-lock, body.scroll-lock { overflow: hidden; overscroll-behavior: none; }
+.ech-overlay, .ech-overlay .gpx-preview-modal, .ech-overlay .pl-form { overscroll-behavior: contain; }
+.ech-overlay { touch-action: none; }
+.ech-overlay .pl-form { touch-action: pan-y; }
+
+/* v5.2 : formulaire d'échéance (Heure / Journée / Période) */
+.pl-form-in { display: flex; flex-direction: column; gap: 10px; }
+.ech-check { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+.ech-dl { flex: 1 1 90px; font-size: .82rem; text-transform: capitalize; }
