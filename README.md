@@ -9,7 +9,7 @@ PWA mobile personnelle pour la prépa MP* (et le sport, facultatif) : temps de t
 | Titre / manifest | DailyUp Administrateur | DailyUp |
 | Tutoriel relançable (Options) | oui | non |
 
-Seuls `index.html`, `manifest.json`, `js/core/state.js` (`IS_ADMIN`) et `js/pages/whatsnew.js` diffèrent. Toute modification se fait dans les deux dossiers. Les deux sont étiquetées **5.1**, sans page « Nouveautés » (désactivée).
+Seuls `index.html`, `manifest.json`, `js/core/state.js` (`IS_ADMIN`) et `js/pages/whatsnew.js` diffèrent. Toute modification se fait dans les deux dossiers. Les deux sont étiquetées **5.2** ; la page « Nouveautés » (`pages/whatsnew.js`) s'affiche une fois après chaque mise à jour, dans les deux versions.
 
 ## Lancer et publier
 - Local : `python3 -m http.server 8000` puis http://localhost:8000 (les modules ES refusent `file://`).

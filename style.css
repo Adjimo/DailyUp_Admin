@@ -10,7 +10,7 @@
 
   --text: #ECE8E1;
   --text-dim: #B8B2A7;
-  --text-mute: #8C8579;
+  --text-mute: #9A9388;
 
   --accent: var(--k-c8814a,#C8814A);
   --accent-2: var(--k-8a5530,#8A5530);
@@ -1909,10 +1909,13 @@ input[type="checkbox"]:checked { background-color: var(--accent); border-color: 
   --bg-2: var(--k-fbf8f2,#FBF8F2);
   --bg-3: var(--k-e9e1d3,#E9E1D3);
   --border: var(--k-ddd3c2,#DDD3C2);
-  --border-strong: #C2B6A0;
+  --border-strong: var(--k-c2b6a0,#C2B6A0);
   --text: var(--k-2a2118,#2A2118);
   --text-dim: #5E5242;
-  --text-mute: #857A68;
+  --text-mute: #6B6150;
+  --amber: var(--k-9c6335,#9C6335);
+  --honey: var(--k-8a5530,#8A5530);
+  --khaki-400: var(--k-b3682f,#B3682F);
   --accent: var(--k-b3682f,#B3682F);
   --accent-2: var(--k-8a5530,#8A5530);
   --accent-warm: var(--k-a55f2b,#A55F2B);
@@ -1925,6 +1928,8 @@ input[type="checkbox"]:checked { background-color: var(--accent); border-color: 
   --tint: #000;
   --ck: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fffbf5' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E");
 }
+:root[data-theme="light"] .month-head .month-chev { color: var(--gold); }
+:root[data-theme="light"] .hn-delta.up { color: var(--k-8a5530,#8A5530); }
 :root[data-theme="light"] .tabbar { background: rgba(var(--k-f3eee4-rgb,243,238,228),0.96); }
 :root[data-theme="light"] .splash { background: radial-gradient(ellipse at center, var(--k-fffdf9,#FFFDF9) 0%, var(--k-efe8da,#EFE8DA) 80%); }
 :root[data-theme="light"] .ob-overlay { background: var(--bg-0); }

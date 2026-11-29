@@ -4,8 +4,8 @@
 // et se met à jour automatiquement dès qu'une nouvelle version est déployée.
 // ============================================================================
 
-// v5.1 (utilisateur, contenu 5.2 sans page Nouveautés) : page « Nouveautés » au premier lancement après une mise à jour
-const VERSION = 'dailyup-v5-1';
+page « Nouveautés » au premier lancement après une mise à jour
+const VERSION = 'dailyup-v5-2';
 // Cache des bibliothèques externes (MapLibre, Chart.js, polices) : jamais supprimé lors d'une mise à jour
 // de l'app, pour que la carte et les graphiques marchent hors ligne dès la 1re ouverture en ligne.
 const CDN_CACHE = 'orion-cdn-v1';
@@ -70,9 +70,9 @@ const ASSETS = [
   // Icônes : icons/app/ (appli) et icons/ui/ (onglets) ; variante de palette = suffixe -<palette>.
   './icons/app/badge.png',   // blanc (masque) : pas de variante
   ...['logo', 'orion-192', 'orion-512', 'orion-maskable-512', 'orion-favicon'].flatMap(f =>
-    [`./icons/app/${f}.png?v=8`, ...['ocean', 'foret', 'amethyste', 'rose', 'lagon'].map(p => `./icons/app/${f}-${p}.png`)]),
+    [`./icons/app/${f}.png?v=8`, ...['cuivre', 'ocean', 'foret', 'amethyste', 'rose', 'lagon'].map(p => `./icons/app/${f}-${p}.png`)]),
   ...['tab-accueil', 'tab-planning', 'tab-objectif', 'tab-todo', 'tab-sport', 'tab-stats'].flatMap(f =>
-    [`./icons/ui/${f}.png?v=8`, `./icons/ui/${f}-mono.png`, ...['ocean', 'foret', 'amethyste', 'rose', 'lagon'].map(p => `./icons/ui/${f}-${p}.png`)]),
+    [`./icons/ui/${f}.png?v=8`, `./icons/ui/${f}-mono.png`, ...['cuivre', 'ocean', 'foret', 'amethyste', 'rose', 'lagon'].map(p => `./icons/ui/${f}-${p}.png`)]),
 ];
 
 // ── Installation : on précharge tous les assets locaux dans un cache versionné.
