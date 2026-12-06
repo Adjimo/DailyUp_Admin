@@ -1,5 +1,7 @@
 // Point d'entrée : splash et initialisation
-import { GHOST_BEFORE, dbGet, dbPut } from './core/db.js';
+import { dbGet, dbPut } from './core/db.js';
+import { ghostBefore, thresholdLabel } from './core/thresholds.js';
+import { loadThresholds } from './core/thresholds-load.js';
 import { integrateAugustData, maybeAutoBackup, showWeekReportIfDue, startReminderLoop, weeklyXpCheck } from './features/backup.js';
 import { recomputeCaracs } from './features/caracs.js';
 import { ensureTodo } from './features/todo.js';
@@ -15,8 +17,12 @@ import { prefsNow } from './features/prefs.js';
 import { showToast, initPressFeedback } from './ui/helpers.js';
 import { hydrateStaticIcons } from './ui/icons.js';
 import { initSwipeNav, navigate } from './ui/router.js';
-import { IS_ADMIN } from './core/state.js';
+import { IS_ADMIN, State } from './core/state.js';
 import { initJoinDate } from './core/join.js';
+import { loadFlags, xpEngineOn } from './core/flags.js';
+import { loadCalendar } from './core/calendar-load.js';
+import { loadTimetable } from './features/timetable-load.js';
+import { migrationNotice } from './features/migration-notice.js';
 import { showWhatsNewIfDue } from './pages/whatsnew.js';
 
 export function showSplash() {
@@ -42,39 +48,46 @@ export function showSplash() {
 export async function init() {
   hydrateStaticIcons();   // icônes SVG du pack Orion pour les emplacements statiques
   showSplash();
+  await loadTimetable();   // E5.3 : meta.timetable en mémoire AVANT les préférences (le programme de colles choisi y est validé)
   await loadPrefs();
   applyPrefsToShell();
   const joinDate = await initJoinDate();   // avant initSeed : distingue une nouvelle installation d'une installation existante
   await initSeed();
+  await loadFlags();   // après la migration : meta.flags (moteur d'XP désactivé en v4)
+  await loadThresholds();   // E5.2 : meta.thresholds en mémoire AVANT loadAll (qui filtre les jours fantômes) ; absent → valeurs d'avant
+  await loadCalendar();   // E5.1 : meta.calendar en mémoire (absent → valeurs d'avant)
   setPenaltiesStart(joinDate);             // malus et caractéristiques partent de max(1er septembre, arrivée)
   await loadAll();
   ensurePersistentStorage().catch(() => {});
 
   // Bascule « données fantômes » : une seule fois, on recalcule XP, niveaux et
-  // records en ignorant tout ce qui précède GHOST_BEFORE (rien n'est supprimé).
-  // Le recalcul global ne tourne qu'une seule fois (installation sans flag). Quand GHOST_BEFORE
+  // records en ignorant tout ce qui précède ghostBefore() (rien n'est supprimé).
+  // Le recalcul global ne tourne qu'une seule fois (installation sans flag). Quand ghostBefore()
   // recule (1er sept. → 15 août), c'est integrateAugustData() qui s'en charge, sans tout refaire.
   const ghostFlag = await dbGet('meta', 'ghostCutoffApplied');
   if (!ghostFlag?.value) {
     try {
-      await recomputeAllXp();
+      if (xpEngineOn()) await recomputeAllXp();
       await recomputeAllRecords();
-      await dbPut('meta', { key: 'ghostCutoffApplied', value: GHOST_BEFORE });
+      await dbPut('meta', { key: 'ghostCutoffApplied', value: ghostBefore() });
       await dbPut('meta', { key: 'augustIntegrated', value: true });   // déjà inclus dans ce recalcul
       await loadAll();
     } catch (err) { console.error('Ghost recompute failed', err); }
   }
   try {
     const aug = await integrateAugustData();
-    if (aug) showToast({ type: 'xp', title: 'Données du 15 août intégrées', text: `XP ${aug.before} → ${aug.after} (${aug.delta >= 0 ? '+' : '−'}${Math.abs(aug.delta)})` }, 7000);
+    if (aug) showToast({ type: 'xp', title: `Données du ${thresholdLabel(ghostBefore())} intégrées`, text: 'Historique mis à jour.' }, 7000);
   } catch (err) { console.error('August integration failed', err); }
   await migrateSleepCounter();
   await recomputeAutoQuests();
 
   // Applique les malus/bonus pour les jours/semaines déjà passés depuis la rentrée.
-  const tick = await applyPendingPenalties();
+  await applyPendingPenalties();
   await loadAll();
-  try { await weeklyXpCheck(); } catch (err) { console.error('XP check failed', err); }
+  // Migration abandonnée : on le dit au démarrage (la carte du profil reste affichée), données intactes.
+  const mig = State.migration?.status === 'abandoned' ? migrationNotice({ status: 'abandoned' }) : null;
+  if (mig) showToast({ title: mig.title, text: 'Tes données sont intactes. Exporte-les (Accueil, Sauvegarde).' }, 9000);
+  try { await weeklyXpCheck(); } catch (err) { console.error('Weekly check failed', err); }
 
   // To-do du Planning : génération de la semaine et report des éléments non cochés.
   await ensureTodo();
@@ -108,21 +121,6 @@ export async function init() {
     await showWhatsNewIfDue().catch(() => {});
     await showWeekReportIfDue().catch(() => {});
   }, 1200);
-
-  // Si des malus/bonus viennent d'être appliqués, le signaler.
-  if (tick?.applied?.length) {
-    const totalMalus = tick.applied.filter(a => a.kind !== 'weekly-bonus').reduce((s, a) => s + a.xp, 0);
-    const totalBonus = tick.applied.filter(a => a.kind === 'weekly-bonus').reduce((s, a) => s + a.xp, 0);
-    setTimeout(() => {
-      showToast({
-        type: 'xp',
-        title: 'Bilan période',
-        text: (totalBonus > 0 ? `+${totalBonus} XP bonus` : '') +
-              (totalBonus > 0 && totalMalus > 0 ? ' · ' : '') +
-              (totalMalus > 0 ? `−${totalMalus} XP malus` : '')
-      }, 4500);
-    }, 1500);
-  }
 }
 
 document.addEventListener('DOMContentLoaded', init);

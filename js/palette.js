@@ -88,21 +88,37 @@
     try { for (var i = localStorage.length - 1; i >= 0; i--) { var k = localStorage.key(i); if (k && k.indexOf('dailyup-logo-') === 0) localStorage.removeItem(k); } } catch (e) {}   // anciens logos canvas
     var q = function (s) { return document.querySelector(s); };
     var splash = q('.splash-logo'), fav = q('link[rel="icon"]'), touch = q('link[rel="apple-touch-icon"]'), man = q('link[rel="manifest"]');
-    if (splash) splash.src = icon('logo');
-    if (fav) fav.href = icon('orion-favicon');
-    if (touch) touch.href = icon('orion-192');
-    [].forEach.call(document.querySelectorAll('.tab-icon'), function (t) {   // onglets : PNG de la palette
-      t.style.setProperty('--tm', (t.style.getPropertyValue('--tm') || '').replace(/icons\/ui\/(tab-[a-z]+)\.png(\?v=\d+)?/, 'icons/ui/$1-' + cur.id + '.png'));
+    // Secours : si l'image de la palette est introuvable (fichier -<palette>.png absent du déploiement, cache ancien…),
+    // on garde l'image d'origine (sans suffixe) au lieu d'un cadre vide.
+    var withFallback = function (apply, name) {
+      var im = new Image();
+      im.onerror = function () { apply('icons/app/' + name + '.png?v=8'); };
+      im.src = icon(name);
+      apply(icon(name));
+    };
+    if (splash) withFallback(function (u) { splash.src = u; }, 'logo');
+    if (fav) withFallback(function (u) { fav.href = u; }, 'orion-favicon');
+    if (touch) withFallback(function (u) { touch.href = u; }, 'orion-192');
+    [].forEach.call(document.querySelectorAll('.tab-icon'), function (t) {   // onglets : PNG de la palette, sinon PNG d'origine
+      var raw = t.style.getPropertyValue('--tm') || '', re = /icons\/ui\/(tab-[a-z]+)\.png(\?v=\d+)?/;
+      if (!re.test(raw)) return;
+      var m = raw.match(re), url = 'icons/ui/' + m[1] + '-' + cur.id + '.png';
+      var im = new Image();
+      im.onerror = function () { t.style.setProperty('--tm', raw); };
+      im.src = url;
+      t.style.setProperty('--tm', raw.replace(re, url));
     });
     if (!man || !window.fetch || !window.Blob) return;
     // Manifeste dynamique : copie de manifest.json avec les icônes de la palette ; URLs absolues (un blob n'a pas de dossier).
     var base = man.href;
-    fetch(base).then(function (r) { return r.json(); }).then(function (m) {
+    var probe = fetch(icon('orion-192'), { method: 'HEAD' }).then(function (r) { return r.ok; }).catch(function () { return false; });
+    Promise.all([fetch(base).then(function (r) { return r.json(); }), probe]).then(function (res) {
+      var m = res[0], pal = res[1];
       var abs = function (u) { return new URL(u, base).href; };
       m.id = abs(m.id || './'); m.start_url = abs(m.start_url || './'); m.scope = abs(m.scope || './');
       m.icons = (m.icons || []).map(function (ic) {
         var c = {}; for (var k in ic) c[k] = ic[k];
-        c.src = abs(icon(ic.src.split('/').pop().split('?')[0].replace('.png', '')));
+        c.src = pal ? abs(icon(ic.src.split('/').pop().split('?')[0].replace('.png', ''))) : abs(ic.src);
         return c;
       });
       man.href = URL.createObjectURL(new Blob([JSON.stringify(m)], { type: 'application/manifest+json' }));
