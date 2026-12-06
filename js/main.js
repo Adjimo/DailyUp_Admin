@@ -1,5 +1,6 @@
 // Point d'entrée : splash et initialisation
 import { dbGet, dbPut } from './core/db.js';
+import { initTapFeedback } from './ui/tap-feedback.js';
 import { ghostBefore, thresholdLabel } from './core/thresholds.js';
 import { loadThresholds } from './core/thresholds-load.js';
 import { integrateAugustData, maybeAutoBackup, showWeekReportIfDue, startReminderLoop, weeklyXpCheck } from './features/backup.js';
@@ -15,6 +16,7 @@ import { applyPrefsToShell, loadPrefs } from './features/prefs.js';
 import { startOnboarding } from './pages/onboarding.js';
 import { prefsNow } from './features/prefs.js';
 import { showToast, initPressFeedback } from './ui/helpers.js';
+import { autoEnhanceSelects } from './ui/sheet.js';
 import { hydrateStaticIcons } from './ui/icons.js';
 import { initSwipeNav, navigate } from './ui/router.js';
 import { IS_ADMIN, State } from './core/state.js';
@@ -46,6 +48,7 @@ export function showSplash() {
 }
 
 export async function init() {
+  initTapFeedback();      // E7 L1 (R8) : cercle de retour à chaque appui
   hydrateStaticIcons();   // icônes SVG du pack Orion pour les emplacements statiques
   showSplash();
   await loadTimetable();   // E5.3 : meta.timetable en mémoire AVANT les préférences (le programme de colles choisi y est validé)
@@ -108,6 +111,7 @@ export async function init() {
 
   initSwipeNav();
   initPressFeedback();
+  autoEnhanceSelects();
   navigate('home');
   if (!prefsNow().onboarded) setTimeout(startOnboarding, 300);   // tutoriel d'inscription, une seule fois
   // Rappel d'export JSON (au plus une fois par jour), après les autres notifications de lancement.
