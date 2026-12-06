@@ -19,6 +19,7 @@ import { markExport } from './storage.js';
 import { bedLabelFor, bedMinFor, prefsNow } from './prefs.js';
 import { DAY_LABELS, workEndMinFor } from './planning.js';
 import { isRestDay } from '../core/calendar.js';
+import { askConfirm } from '../ui/sheet.js';
 
 // Construit le snapshot complet de l'app (utilisé par export et backup auto).
 // `backups` lui-même est volontairement EXCLU pour éviter la récursion.
@@ -100,7 +101,7 @@ export async function downloadAutoBackup(date) {
 export async function onImportFile(e) {
   const file = e.target.files?.[0];
   if (!file) return;
-  if (!confirm('Importer va REMPLACER toutes tes données actuelles. Continuer ?')) return;
+  if (!(await askConfirm({ title: 'Remplacer tes données ?', text: 'Importer va REMPLACER toutes tes données actuelles.', confirmLabel: 'Importer', danger: true }))) { try { e.target.value = ''; } catch { /* sans conséquence */ } return; }
   try {
     const text = await file.text();
     const data = JSON.parse(text);
