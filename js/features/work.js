@@ -68,7 +68,7 @@ export async function setSubjectMinutes(dateKey, subjectKey, newMinutes, goalHou
 }
 
 export async function commitWorkLog(dateKey, bySubject, goalHours) {
-  // Jour fantôme (avant le 15 août) : on stocke sans aucune XP.
+  // Jour fantôme (avant ghostBefore, meta.thresholds) : on stocke sans aucune XP.
   if (isGhostDate(dateKey)) {
     const totalMinutes = Object.values(bySubject).reduce((s, m) => s + m, 0);
     await dbPut('workLog', {

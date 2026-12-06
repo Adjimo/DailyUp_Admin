@@ -41,6 +41,11 @@ export const SPORT_TYPES = {
 
 // Une randonnée est de la marche : elle donne de l'endurance mais ne compte ni
 // comme « sortie course », ni pour les records, le VDOT ou l'allure de référence.
+// E4.4 : séance d'un autre sport que la course (champ `sport` défini et ≠ 'course') : comptée à part des « sorties » (accueil, statistiques).
+export const isSeanceActivity = (a) => !!a && !!a.sport && a.sport !== 'course';
+
 export function isRunActivity(a) {
-  return !!a && a.type !== 'rando';
+  // E4.3 : une séance d'un autre sport (champ `sport` ≠ 'course') n'est jamais une sortie course (records, VDOT, objectif de sorties).
+  // Les sorties existantes (sport absent ou 'course') sont inchangées.
+  return !!a && a.type !== 'rando' && (!a.sport || a.sport === 'course');
 }

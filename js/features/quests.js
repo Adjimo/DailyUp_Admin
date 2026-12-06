@@ -1,7 +1,8 @@
 // Quêtes hebdomadaires
 import { startOfWeek, todayKey, weekKey, weekStartDate } from '../core/dates.js';
 import { questGoalHours } from './work-goals.js';
-import { GHOST_BEFORE, dbAll, dbAllLive, dbPut } from '../core/db.js';
+import { dbAll, dbAllLive, dbPut } from '../core/db.js';
+import { ghostBefore } from '../core/thresholds.js';
 import { awardXp, removeXp } from '../core/xp.js';
 import { getSleepLog, runsGoalFor } from './weekly-goals.js';
 import { computeWorkXp } from './work.js';
@@ -155,7 +156,7 @@ export async function recomputeAutoQuests(wk = weekKey()) {
   const sleepQ = quests.find(q => q.id === 'wq-sleep');
   if (sleepQ) {
     const sleepLog = await getSleepLog();
-    const nights = Object.keys(sleepLog).filter(d => sleepLog[d] && d >= weekStart && d < weekEnd && d >= GHOST_BEFORE).length;
+    const nights = Object.keys(sleepLog).filter(d => sleepLog[d] && d >= weekStart && d < weekEnd && d >= ghostBefore()).length;
     await setQuestValue(sleepQ, nights, wk);
   }
   const siQ = quests.find(q => q.id === 'wq-si');

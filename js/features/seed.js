@@ -10,6 +10,7 @@ import { activityXp } from './gpx.js';
 import { SEED_WEEKLY_QUESTS } from './quests.js';
 import { bestSplit, computeKmSplits } from './records.js';
 import { DEFAULT_SCHEDULE } from './schedule.js';
+import { migrateToV4 } from './migrate-v4.js';
 
 export async function initSeed() {
   const initFlag = await dbGet('meta', 'initialized');
@@ -157,6 +158,10 @@ export async function migrateData() {
     }
     if (dirty) await dbPut('activities', a);
   }
+
+  // v4 (E2.4) : migration vérifiée vers le modèle par époques ; abandon = rien d'écrit, comportement v5.3 conservé.
+  State.migration = await migrateToV4().catch(err => ({ status: 'abandoned', reason: String(err?.message || err) }));
+  if (State.migration.status === 'abandoned') console.warn('Migration v4 abandonnée :', State.migration.reason);
 }
 
 // Objectifs unifiés : les quêtes d'heures reprennent les objectifs de la SEMAINE EN COURS (temps libre × % de travail, cf. work-goals.js).
@@ -166,7 +171,7 @@ export async function syncQuestGoals() {
   const goals = { 'wq-langues': G.langues / 60, 'wq-lettres': G.francais / 60, 'wq-si': G.si / 60, 'wq-work': G.total / 60 };
   const titles = { 'wq-langues': 'Anglais', 'wq-lettres': 'Français', 'wq-si': 'SI / Info' };
   for (const q of await dbAll('quests')) {
-    const g = goals[q.id], t = titles[q.id];
+    const g = Number.isFinite(goals[q.id]) ? goals[q.id] : undefined, t = titles[q.id];   // E6.4b : une matière absente du modèle donne NaN : jamais écrit (profil MP* : valeurs toujours finies, rien ne change)
     if ((g != null && q.goalHours !== g) || (t && q.title !== t)) await dbPut('quests', { ...q, ...(g != null ? { goalHours: g } : {}), ...(t ? { title: t } : {}) });
   }
 }

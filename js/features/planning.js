@@ -1,13 +1,13 @@
 // Moteur du planning : assemble cours, colles, DS, périodes et modifications d'une semaine.
 import { dbAll, dbDelete, dbPut } from '../core/db.js';
+import { L } from './labels.js';
 import { State } from '../core/state.js';
-import { EDT_END, SCHOOL_START, addDays, dayInfo, diffDays, mondayOf, parseKey, periodOf, weekMode } from '../core/calendar.js';
+import { addDays, dayInfo, edtEnd, edtStart, mondayOf, parseKey, periodOf, weekMode } from '../core/calendar.js';
 import { colleProgramNow, endMinFor, periodBlocksFor, prefsNow } from './prefs.js';
-import { BASE_COURSES, COLLE_SLOTS, DS_BY_INDEX, DS_DAY, DS_START, ITC_COURS_END, ITC_TP_LAST_INDEX, TDSI_ANCHOR, weekIndexOf } from './planning-data.js';
+import { colleSlotFor, colleTitleFor, courseActiveOn, courses, dayRules, dsAt, dsConfig, weekIndexOf, withTimetableAt } from '../core/timetable.js';   // E5.3 : emploi du temps en données (meta.timetable)
 
 export const DAY_LABELS = ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi', 'Dimanche'];
 // Fenêtre de la journée dans laquelle on calcule le temps libre.
-const COLLE_TITLES = { 'Mathématiques': 'Colle de maths', 'Physique': 'Colle de physique', 'Anglais': 'Colle d\u2019anglais', 'Français': 'Colle de français' };
 const ALLEGE_SUBJECTS = ['maths', 'physique', 'tp-physique'];
 
 export const toMin = (t) => { const [h, m] = t.split(':').map(Number); return h * 60 + m; };
@@ -17,26 +17,21 @@ export function formatDuration(min) {
   return h ? (m ? `${h} h ${String(m).padStart(2, '0')}` : `${h} h`) : `${m} min`;
 }
 
-function courseActive(c, date, monday) {
-  if (c.rule === 'tdsi') return diffDays(date, TDSI_ANCHOR) % 14 === 0;
-  if (c.rule === 'itcTP') { const i = weekIndexOf(monday); return i !== null && i % 2 === colleProgramNow().itcParity && i <= ITC_TP_LAST_INDEX + colleProgramNow().itcParity; }
-  if (c.rule === 'itcCours') return date <= ITC_COURS_END;
-  return true;
-}
+const courseActive = (c, date, monday) => courseActiveOn(c, date, monday, colleProgramNow());
 
 // Événements de base d'une semaine (avant modifications).
 function baseEvents(monday, mode) {
   const events = [];
   if (mode === 'normal') {
-    for (const c of BASE_COURSES) {
+    for (const c of courses()) {
       const date = addDays(monday, c.day - 1);
-      if (date < SCHOOL_START || date > EDT_END) continue;
+      if (date < edtStart() || date > edtEnd()) continue;
       const info = dayInfo(date);
       if (info.vacation || info.holiday || !courseActive(c, date, monday)) continue;
       events.push({ id: `c:${c.id}:${date}`, recurKey: `c:${c.id}`, type: 'cours', subj: c.subj, date, start: c.start, end: c.end, title: c.title, teacher: c.teacher, room: c.room || null });
     }
   } else if (mode === 'allege') {
-    for (const c of BASE_COURSES) {
+    for (const c of courses()) {
       if (!ALLEGE_SUBJECTS.includes(c.subj)) continue;
       const date = addDays(monday, c.day - 1);
       if (dayInfo(date).vacation || dayInfo(date).holiday) continue;
@@ -46,22 +41,22 @@ function baseEvents(monday, mode) {
   const idx = weekIndexOf(monday);
   if (mode === 'normal' && idx !== null) {
     if (prefsNow().colles !== false) for (const code of colleProgramNow().rotation[idx] || []) {
-      const s = { ...COLLE_SLOTS[code], ...(colleProgramNow().slots?.[code] || {}) };   // plage d'oral blanc propre à l'élève (rang dans le trio)
+      const s = colleSlotFor(code, colleProgramNow());   // plage d'oral blanc propre à l'élève (rang dans le trio)
       const date = s.day ? addDays(monday, s.day - 1) : null;
       events.push({
         id: `k:${monday}:${code}`, type: 'colle', subj: s.subject, code, date,
         start: s.start, end: s.start ? `${String(parseInt(s.start) + 1).padStart(2, '0')}:00` : null,
-        title: COLLE_TITLES[s.subject], teacher: s.teacher, room: s.room, note: s.note || null
+        title: colleTitleFor(s.subject), teacher: s.teacher, room: s.room, note: s.note || null
       });
     }
-    const ds = DS_BY_INDEX[idx];
-    if (ds) {
-      const date = addDays(monday, DS_DAY - 1);
-      const [name, hours] = ds;
+    const ds = dsAt(idx), cfg = dsConfig();
+    if (ds && cfg) {
+      const date = addDays(monday, cfg.day - 1);
+      const hours = ds.hours;
       events.push({
-        id: `d:${date}`, type: 'ds', date, start: DS_START,
-        end: hours ? `${String(13 + hours).padStart(2, '0')}:00` : '17:00', approx: !hours,
-        title: name === 'Concours blanc' ? name : `DS ${name}`, hours: hours || null
+        id: `d:${date}`, type: 'ds', date, start: cfg.start,
+        end: hours ? `${String(parseInt(cfg.start) + hours).padStart(2, '0')}:00` : cfg.approxEnd, approx: !hours,
+        title: ds.title, hours: hours || null
       });
     }
   }
@@ -110,23 +105,14 @@ function applyOverrides(events, monday, overrides) {
       return true;
     });
   }
+  for (const ev of out) if (ev.type === 'joker') ev.title = L.dayOffTitle;   // v4 : libellé « jour off » même pour les anciens enregistrements (base inchangée)
   return out;
 }
 
 // ── Temps libre ──────────────────────────────────────────────────────────────
-// Plages de travail personnel et pauses repas par jour (0 = lundi … 6 = dimanche).
+// Plages de travail personnel et pauses repas par jour (0 = lundi … 6 = dimanche) : voir core/timetable.js › dayRules.
 // Le temps libre = plages de travail moins les événements ; une plage < 15 min est ignorée (le temps libre occupe toutes les autres plages non occupées).
-const R = (a, b) => [toMin(a), toMin(b)];
-const EVENING = R('18:30', '19:30');
-export const DAY_RULES = [
-  { work: [R('08:00', '12:00'), R('12:30', '18:30'), R('19:30', '22:00')], pauses: [R('12:00', '12:30'), EVENING] },   // lundi
-  { work: [R('08:00', '12:00'), R('13:00', '18:30'), R('19:30', '22:00')], pauses: [R('12:00', '13:00'), EVENING] },   // mardi
-  { work: [R('08:00', '12:00'), R('13:00', '18:30'), R('19:30', '22:00')], pauses: [R('12:00', '13:00'), EVENING] },   // mercredi (DS l'après-midi)
-  { work: [R('08:00', '13:00'), R('14:00', '18:30'), R('19:30', '22:00')], pauses: [R('13:00', '14:00'), EVENING] },   // jeudi (pause repas 13h-14h)
-  { work: [R('08:00', '12:00'), R('12:30', '18:30'), R('19:30', '22:00')], pauses: [R('12:00', '12:30'), EVENING] },   // vendredi
-  { work: [R('08:00', '12:00'), R('13:30', '17:30')], pauses: [R('12:00', '13:30'), R('19:30', '21:30')] },                // samedi (cours 8h-10h, TD de SI 10h-12h une semaine sur deux : le temps libre prend tout ce qui reste) + pause repas du soir
-  { work: [R('08:00', '12:00'), R('13:30', '18:00')], pauses: [R('12:00', '13:30'), R('19:00', '20:00')] }                 // dimanche + pause repas du soir
-];
+// E5.6a : les plages de travail et pauses par jour viennent de l'emploi du temps (core/timetable.js › dayRules ; valeurs d'avant par défaut).
 
 function subtractBusy(windows, busy, minLen) {
   const out = [];
@@ -162,7 +148,7 @@ function basePauses(monday) {
       periodBlocksFor(date).filter(b => b.kind === 'pause').forEach((b, n) => out.push({ id: `pt:${n}:${date}`, recurKey: `pt:${n}`, type: 'pause', date, start: b.start, end: b.end, title: 'Pause repas', teacher: null, room: null }));
       continue;
     }
-    DAY_RULES[i].pauses.forEach(([a, b], n) => out.push({ id: `p:${i}:${n}:${date}`, recurKey: `p:${i}:${n}`, type: 'pause', date, start: fromMin(a), end: fromMin(b), title: 'Pause repas', teacher: null, room: null }));
+    dayRules()[i].pauses.forEach(([a, b], n) => out.push({ id: `p:${i}:${n}:${date}`, recurKey: `p:${i}:${n}`, type: 'pause', date, start: fromMin(a), end: fromMin(b), title: 'Pause repas', teacher: null, room: null }));
   }
   return out;
 }
@@ -178,7 +164,7 @@ export function workEndMinFor(dateKey) {
 // moins les événements ET les pauses (qui peuvent donc être déplacées). Un créneau « Temps libre » ajouté s'ajoute aux plages.
 function freeBlocks(events, pauses, libres, dayIndex, custom) {
   const busy = [...events, ...pauses].filter(e => e.start && e.end).map(e => [toMin(e.start), toMin(e.end)]).sort((x, y) => x[0] - y[0]);
-  const rules = custom || DAY_RULES[dayIndex];
+  const rules = custom || dayRules()[dayIndex];
   const end = custom ? null : prefsNow().hours?.[dayIndex]?.end;   // fin de travail choisie (tutoriel) : remplace l'heure d'origine
   const first = rules.work[0]?.[0] ?? 0, lastEnd = rules.work.at(-1)?.[1] ?? 0;
   let work = mergeRanges([...rules.work, ...rules.pauses.filter(p => p[0] >= first && p[1] <= lastEnd)]);
@@ -196,6 +182,9 @@ function freeBlocks(events, pauses, libres, dayIndex, custom) {
 // Semaine complète : 7 jours, événements triés, temps libre (« travail personnel »).
 export async function buildWeek(monday, overrides) {
   const ovs = overrides || await loadOverrides();
+  return withTimetableAt(monday, () => buildWeekSync(monday, ovs));   // E5.7a : la semaine se lit dans l'emploi du temps de son époque
+}
+function buildWeekSync(monday, ovs) {
   const mode = weekMode(monday);
   const all = [...applyOverrides([...baseEvents(monday, mode), ...basePauses(monday)], monday, ovs), ...examEvents(monday)];
   for (const e of all) if (e.type === 'trajet') e.type = 'autre';   // catégorie « Trajet » supprimée : les anciens créneaux deviennent « Autre »

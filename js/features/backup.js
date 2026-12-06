@@ -1,9 +1,11 @@
 // Export / import JSON, sauvegarde automatique, rappels
 import { nextWeekKey, prevWeekKey, todayKey, weekDateKeys, weekKey, weekStartDate } from '../core/dates.js';
 import { dailyGoalHours, makeGoalCtx, questGoalHours } from './work-goals.js';
-import { GHOST_BEFORE, dbAll, dbAllLive, dbClear, dbDelete, dbGet, dbPut } from '../core/db.js';
+import { dbAll, dbAllLive, dbClear, dbDelete, dbGet, dbPut } from '../core/db.js';
+import { augustEnd, ghostBefore } from '../core/thresholds.js';
 import { State } from '../core/state.js';
 import { awardXp } from '../core/xp.js';
+import { xpEngineOn } from '../core/flags.js';
 import { activityXp } from './gpx.js';
 import { PENALTIES_START, applyPendingPenalties, applyXpDelta, arePenaltiesActive, computeWeekPenalties, dailyWorkMalusXp, getMalusExcuses } from './penalties.js';
 import { computeCountXp, computeHoursXp, recomputeAutoQuests } from './quests.js';
@@ -67,7 +69,7 @@ export async function maybeAutoBackup() {
     await dbPut('backups', { date: today, json, size: json.length, createdAt: new Date().toISOString() });
 
     // Garde les 7 dernières sauvegardes.
-    const all = await dbAll('backups');
+    const all = (await dbAll('backups')).filter(b => /^\d{4}-\d{2}-\d{2}$/.test(b.date));   // l'instantané pre-v4-… n'est jamais élagué
     all.sort((a, b) => b.date.localeCompare(a.date));
     for (let i = 7; i < all.length; i++) {
       await dbDelete('backups', all[i].date);
@@ -145,15 +147,12 @@ export async function buildWeekReport(wk) {
 export async function showWeekReport(wk) {
   const r = await buildWeekReport(wk);
   const prev = await buildWeekReport(prevWeekKey(wk));
-  const chk = (await dbGet('meta', 'xpCheckResult'))?.value;
-  const chkTxt = !chk ? '' : chk.diff === 0 ? 'XP vérifiée : tout est cohérent'
-    : `XP vérifiée : écart de ${chk.diff > 0 ? '+' : '−'}${Math.abs(chk.diff)} corrigé`;
   const ws = weekStartDate(wk);
   const we = new Date(ws.getFullYear(), ws.getMonth(), ws.getDate() + 6);
   const fd = (d) => d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
   const sign = (n) => (n > 0 ? '+' : n < 0 ? '−' : '') + Math.abs(n);
-  const hasPrev = prev.gained > 0 || prev.malusTotal > 0 || prev.list.some(x => x.ratio > 0);
-  const dNet = r.net - prev.net, dOk = r.okCount - prev.okCount;
+  const hasPrev = prev.list.some(x => x.ratio > 0);
+  const dOk = r.okCount - prev.okCount;
   const overlay = el('div', { class: 'gpx-preview-overlay' });
   const modal = el('div', { class: 'gpx-preview-modal' });
   const rows = r.list.map(x => `
@@ -168,21 +167,11 @@ export async function showWeekReport(wk) {
       <button class="gpx-preview-close" aria-label="Fermer">${iconHtml('close')}</button>
     </div>
     <div style="padding: 16px 18px; overflow-y: auto;">
-      <div class="wr-net grad-text">${sign(r.net)} XP</div>
-      <div class="dim text-xs" style="text-align:center;">net sur la semaine</div>
-      <div class="wr-grid">
-        <div><div class="dim text-xs">Gagné</div><div class="mono">+${r.gained}</div></div>
-        <div><div class="dim text-xs">Malus</div><div class="mono ${r.malusTotal ? 'wr-ko' : ''}">${r.malusTotal ? '−' + r.malusTotal : '0'}</div></div>
-        <div><div class="dim text-xs">Bonus</div><div class="mono">${r.bonusXp ? '+' + r.bonusXp : '0'}</div></div>
-      </div>
-      ${r.malusTotal ? `<div class="dim text-xs mt-1">Détail malus : travail quotidien −${r.dailyMalus} · quêtes −${r.weeklyMalus} ${r.selfMalus ? `· rigueur −${r.selfMalus}` : ''}</div>` : ''}
-      <div class="wr-title">Quêtes · ${r.okCount}/${r.list.length} réussies</div>
+      <div class="wr-title">Objectifs de la semaine · ${r.okCount}/${r.list.length} réussis</div>
       <div class="rg-list">${rows}</div>
       <div class="wr-title">Vs semaine précédente</div>
-      ${hasPrev ? `<div class="rg-row"><span class="rg-reason">XP net</span><span class="mono text-xs">${sign(prev.net)} → ${sign(r.net)} (${sign(dNet)})</span></div>
-      <div class="rg-row" style="margin-top:6px;"><span class="rg-reason">Quêtes réussies</span><span class="mono text-xs">${prev.okCount} → ${r.okCount} (${sign(dOk)})</span></div>`
+      ${hasPrev ? `<div class="rg-row" style="margin-top:6px;"><span class="rg-reason">Objectifs réussis</span><span class="mono text-xs">${prev.okCount} → ${r.okCount} (${sign(dOk)})</span></div>`
         : '<div class="dim text-xs">Pas de semaine précédente à comparer.</div>'}
-      ${chkTxt ? `<div class="dim text-xs mt-3" style="text-align:center;">${chkTxt}</div>` : ''}
       <button class="btn primary sm mt-3 wr-close" style="width:100%;">Fermer</button>
     </div>`;
   overlay.appendChild(modal);
@@ -244,12 +233,12 @@ export async function computeExpectedXp() {
 // `augustIntegrated`), on leur accorde l'XP, on recalcule les quêtes des semaines concernées,
 // les records et le VDOT. Les semaines à partir du 1er septembre ne sont pas recalculées
 // (sauf la semaine du 31 août, dont la quête change car le 31 août devient compté).
-export const AUGUST_END = '2026-09-01';
+// E5.2 : la fin de la plage vient des données (core/thresholds.js › augustEnd, meta.thresholds ; défaut = 1er septembre 2026).
 
 export async function integrateAugustData() {
   if ((await dbGet('meta', 'augustIntegrated'))?.value) return null;
   if (!State.profile) return null;
-  const inRange = (d) => { const k = String(d || '').slice(0, 10); return k >= GHOST_BEFORE && k < AUGUST_END; };
+  const inRange = (d) => { const k = String(d || '').slice(0, 10); return k >= ghostBefore() && k < augustEnd(); };
   const before = Math.round(State.profile.totalXp);
   const counts = { activities: 0, workLogs: 0, completions: 0 };
 
@@ -288,8 +277,8 @@ export async function integrateAugustData() {
     await dbPut('completions', c);
     counts.completions++;
   }
-  const lastWk = weekKey(new Date(AUGUST_END + 'T12:00:00'));
-  for (let wk = weekKey(new Date(GHOST_BEFORE + 'T12:00:00')); wk <= lastWk; wk = nextWeekKey(wk)) {
+  const lastWk = weekKey(new Date(augustEnd() + 'T12:00:00'));
+  for (let wk = weekKey(new Date(ghostBefore() + 'T12:00:00')); wk <= lastWk; wk = nextWeekKey(wk)) {
     await recomputeAutoQuests(wk);
   }
   // 4) Records et VDOT (le VDOT se déduit des activités rechargées)
@@ -303,6 +292,7 @@ export async function integrateAugustData() {
 }
 
 export async function weeklyXpCheck() {
+  if (!xpEngineOn()) return null;   // v4 : plus de contrôle d'XP
   const wk = weekKey();
   if ((await dbGet('meta', 'xpCheckWeek'))?.value === wk) return;
   if (!State.profile) return;

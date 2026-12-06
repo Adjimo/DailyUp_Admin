@@ -2,13 +2,14 @@
 // `sport` = false : plus d'onglet Sport, plus de compétence sport (Dextérité), plus de quête de sorties ni de malus associé.
 // Les données déjà enregistrées ne sont jamais supprimées : elles sont seulement masquées.
 import { dbGet, dbPut } from '../core/db.js';
-import { COLLE_PROGRAMS } from './planning-data.js';
+import { hasPrograms, defaultWho, programNow, programs } from '../core/timetable.js';   // E5.3 : programmes de colles lus dans meta.timetable
+import { refreshSingleEpoch } from './model.js';
 
 const KEY = 'userPrefs';
 // hours : null = horaires d'origine ; sinon 7 jours (lundi → dimanche) { bed, end } en minutes depuis minuit (bed peut dépasser 1440).
 // colles : false = emploi du temps de la classe sans les colles du groupe 8.
 // theme : 'dark' (par défaut) | 'light'. planColors : couleurs du planning choisies par l'utilisateur (clé = catégorie).
-const DEFAULTS = { v: 1, sport: true, gamify: true, onboarded: false, hours: null, colles: true, who: 'thomas', theme: 'dark', palette: 'cuivre', deadline: true, planColors: {}, planColorsPal: null, periodTemplate: null, periodDays: {} };
+const DEFAULTS = { v: 1, sport: true, gamify: true, onboarded: false, hours: null, colles: true, who: '', theme: 'dark', palette: 'cuivre', deadline: true, planColors: {}, planColorsPal: null, periodTemplate: null, periodDays: {} };
 // Planning simplifié des vacances et révisions : blocs { start, end, kind: 'work' | 'pause' } ; hors blocs = soirée libre (ni affichée ni comptée).
 // periodTemplate : modèle commun à toutes ces périodes (null = modèle par défaut) ; periodDays : blocs propres à une date.
 export const DEFAULT_PERIOD_BLOCKS = [
@@ -22,19 +23,20 @@ const validBlocks = (b) => Array.isArray(b) && b.every(x => x && TIME_RE.test(x.
 export const DEFAULT_HOURS = () => [22 * 60, 22 * 60, 22 * 60, 22 * 60, 22 * 60, 17 * 60 + 30, 18 * 60].map(end => ({ bed: 23 * 60 + 30, end }))   // fins de travail d'origine du planning;
 let cache = null;
 
-const clean = (v) => ({ ...DEFAULTS, ...(v || {}), v: 1, sport: v?.sport !== false, gamify: v?.gamify !== false, colles: v?.colles !== false, who: COLLE_PROGRAMS[v?.who] ? v.who : 'thomas', hours: Array.isArray(v?.hours) && v.hours.length === 7 ? v.hours : null, theme: v?.theme === 'light' ? 'light' : 'dark', palette: typeof v?.palette === 'string' ? v.palette : 'cuivre', deadline: v?.deadline !== false, planColors: (v?.planColors && typeof v.planColors === 'object') ? v.planColors : {}, planColorsPal: typeof v?.planColorsPal === 'string' ? v.planColorsPal : null, periodTemplate: validBlocks(v?.periodTemplate), periodDays: Object.fromEntries(Object.entries(v?.periodDays || {}).map(([k, b]) => [k, validBlocks(b)]).filter(([, b]) => b)) });
+const clean = (v) => ({ ...DEFAULTS, ...(v || {}), v: 1, sport: v?.sport !== false, gamify: v?.gamify !== false, colles: v?.colles !== false, who: typeof v?.who === 'string' && (programs()[v.who] || !hasPrograms()) ? v.who : defaultWho(), hours: Array.isArray(v?.hours) && v.hours.length === 7 ? v.hours : null, theme: v?.theme === 'light' ? 'light' : 'dark', palette: typeof v?.palette === 'string' ? v.palette : 'cuivre', deadline: v?.deadline !== false, planColors: (v?.planColors && typeof v.planColors === 'object') ? v.planColors : {}, planColorsPal: typeof v?.planColorsPal === 'string' ? v.planColorsPal : null, periodTemplate: validBlocks(v?.periodTemplate), periodDays: Object.fromEntries(Object.entries(v?.periodDays || {}).map(([k, b]) => [k, validBlocks(b)]).filter(([, b]) => b)) });
 
 export async function loadPrefs() { if (!cache) cache = clean((await dbGet('meta', KEY))?.value); return cache; }
 export const prefsNow = () => cache || (cache = clean(null));
 export const sportOn = () => prefsNow().sport;
-// Programme de colles choisi (Thomas = groupe 8, Daphné = groupe 11, Valentin = groupe 10).
-export const colleProgramNow = () => COLLE_PROGRAMS[prefsNow().who] || COLLE_PROGRAMS.thomas;
+// Programme de colles choisi (identifiant d'un programme de meta.timetable ; vide si le profil n'en a aucun).
+export const colleProgramNow = () => programNow(prefsNow().who);
 export const gamifyOn = () => prefsNow().gamify;
 export const deadlineOn = () => prefsNow().deadline;
 
 export async function savePrefs(patch) {
   cache = clean({ ...prefsNow(), ...patch });
   await dbPut('meta', { key: KEY, value: cache });
+  if ('sport' in patch) await refreshSingleEpoch().catch(() => {});   // modèle migré à une seule époque : e0 suit le choix du sport
   applyPrefsToShell();
   return cache;
 }

@@ -5,11 +5,12 @@
 import { dbGet, dbPut } from '../core/db.js';
 import { mondayOf, parseKey } from '../core/calendar.js';
 import { todayKey } from '../core/dates.js';
-import { WORK_IDS } from './competences.js';
+import { getModel } from './model.js';
+import { isChosenFormation, todoSubjectsSig, todoWorkSubjects } from './todo-subjects.js';
 import { ANGLAIS_FIXED, DEFAULT_VOCAB_DAYS, SI_LABEL } from './todo-data.js';
 
 const KEY = 'todoRecur';
-let cache = null;
+let cache = null, cacheSig = '', raw;   // raw : valeur stockée (undefined = pas encore lue) ; recalcul si les matières du modèle changent
 
 // Semaine de référence A : toutes les semaines paires depuis ce lundi sont des semaines A, les autres des semaines B.
 export const AB_REF = '2026-01-05';
@@ -25,6 +26,7 @@ const movedDefaults = (anchor) => [
 ];
 
 export function defaultRecur() {
+  if (isChosenFormation()) return { v: 2, items: [] };   // E6.4b-3b (2) : formation choisie : aucun élément de prépa (vocabulaire, DS Mines-Ponts…), la personne remplit
   const anchor = mondayOf(todayKey());
   return {
     v: 2,
@@ -39,15 +41,16 @@ export function defaultRecur() {
 
 function clean(v) {
   const base = v && Array.isArray(v.items) ? v : defaultRecur();
+  const ids = todoWorkSubjects().map(x => x.id);   // profil MP* : les 5 matières d'avant ; formation choisie : celles de l'époque
   const items = [...base.items];
   // Migration v2 : ajout (une seule fois) des éléments d'anglais / français déplacés depuis les cycles.
-  if ((base.v || 1) < 2) for (const d of movedDefaults(mondayOf(todayKey()))) if (!items.some(r => String(r.id) === d.id)) items.push(d);
+  if ((base.v || 1) < 2 && !isChosenFormation()) for (const d of movedDefaults(mondayOf(todayKey()))) if (!items.some(r => String(r.id) === d.id)) items.push(d);
   return {
     v: 2,
     items: items.map(r => {
       const every = Math.max(1, Math.min(12, Math.round(Number(r.every) || 1)));
       return {
-        id: String(r.id), label: String(r.label || 'Élément'), subj: WORK_IDS.includes(String(r.subj)) ? String(r.subj) : WORK_IDS[0],   // matière = une matière de travail
+        id: String(r.id), label: String(r.label || 'Élément'), subj: ids.includes(String(r.subj)) ? String(r.subj) : ids[0],   // matière = une matière de travail
         days: [...new Set((r.days || []).map(Number).filter(d => d >= 1 && d <= 7))].sort((a, b) => a - b),
         every, phase: every === 2 && (r.phase === 'A' || r.phase === 'B') ? r.phase : null, anchor: r.anchor || mondayOf(todayKey()),
         enabled: r.enabled !== false, noCarry: r.noCarry !== false, cond: r.cond || null, legacyKey: r.legacyKey || null
@@ -56,9 +59,15 @@ function clean(v) {
   };
 }
 
-export async function loadRecur() { if (!cache) cache = clean((await dbGet('meta', KEY))?.value); return cache; }
-export const recurNow = () => cache || (cache = clean(null));
-export async function saveRecur(cfg) { cache = clean(cfg); await dbPut('meta', { key: KEY, value: cache }); return cache; }
+const compute = () => (cacheSig = todoSubjectsSig(), cache = clean(raw));
+export const resetRecurCache = () => { cache = null; raw = undefined; };   // relecture depuis la base au prochain appel
+export async function loadRecur() {
+  if (raw === undefined) raw = (await dbGet('meta', KEY))?.value || null;
+  await getModel();
+  return cache && cacheSig === todoSubjectsSig() ? cache : compute();
+}
+export const recurNow = () => (cache && cacheSig === todoSubjectsSig() ? cache : compute());
+export async function saveRecur(cfg) { await getModel(); raw = cfg; compute(); await dbPut('meta', { key: KEY, value: cache }); raw = cache; return cache; }
 export const newRecurId = () => 'r' + Date.now().toString(36);
 
 // Clé d'élément (compatible avec les anciens éléments : anglais:vocab:<jour>, anglais:gram, si:main).

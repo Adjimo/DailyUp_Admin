@@ -12,8 +12,9 @@ import { fromMin, removeOverride, saveOverride, toMin } from './planning.js';
 import { recomputeAutoQuests } from './quests.js';
 import { dailyGoalHours } from './work-goals.js';
 
+import { L } from './labels.js';
 export const JOKERS_PER_WEEK = 1;
-export const JOKER_TITLE = 'Joker · soirée banalisée';
+export const JOKER_TITLE = L.dayOffTitle;
 const EVENING_FROM = 19 * 60;   // la soirée de travail commence au plus tôt à 19 h
 
 export const jokerEvents = (week) => week.days.flatMap(d => d.events).filter(e => e.type === 'joker');
@@ -54,7 +55,7 @@ export async function addJoker(week, date) {
   const day = week.days.find(d => d.date === date);
   const eve = day && eveningWindow(day);
   if (!eve) throw new Error('Pas de soirée de travail ce jour-là.');
-  if (jokerEvents(week).length >= JOKERS_PER_WEEK) throw new Error('Joker déjà utilisé cette semaine.');
+  if (jokerEvents(week).length >= JOKERS_PER_WEEK) throw new Error(L.dayOffUsed);
   await withRecalc(date, () => saveOverride({
     id: `jk-${Date.now()}`, scope: 'week', weekKey: week.monday, op: 'add',
     fields: { type: 'joker', date, start: eve.start, end: eve.end, title: JOKER_TITLE }, createdAt: new Date().toISOString()

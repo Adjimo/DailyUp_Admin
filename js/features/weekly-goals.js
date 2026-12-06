@@ -1,29 +1,24 @@
 // Objectifs de sorties et compteur de sommeil
-import { startOfWeek, todayKey, weekKey } from '../core/dates.js';
-import { GHOST_BEFORE, dbAll, dbGet, dbPut } from '../core/db.js';
+import { startOfWeek, todayKey, weekKey, weekStartDate } from '../core/dates.js';
+import { dbAll, dbGet, dbPut } from '../core/db.js';
+import { ghostBefore } from '../core/thresholds.js';
 import { withWeekRecalc } from './penalties.js';
 import { getCurrentCompletion } from './quests.js';
+import { planForWeek, loadSportPlans, courseGoal } from './sports.js';
 
 // ── Sommeil : une case par soir (« couché avant 23h30 ») ─────────────────────
 // meta `sleepLog` : { 'YYYY-MM-DD': true } — le soir du jour indiqué.
-// ── Objectif « Sorties course » choisi chaque semaine ───────────────────────
-// meta `runsGoal` : { 'YYYY-Www': n } ; sans choix, l'objectif par défaut de la quête (3) s'applique.
+// ── Objectif « Sorties course » d'une semaine ───────────────────────────────
+// E4.4 (D45) : le réglage est le PLAN de séances (pages/sport.js › carte « Plan de séances ») ; plus de réglage séparé.
+// meta `runsGoal` : { 'YYYY-Www': n } = ancien réglage, LU seulement (historique conservé, jamais écrit) ; voir sports.js › courseGoal.
 export const RUNS_GOAL_MAX = 7;
 
 export async function getRunsGoals() { return (await dbGet('meta', 'runsGoal'))?.value || {}; }
 
 export async function runsGoalFor(wk, quest) {
-  const g = (await getRunsGoals())[wk];
-  return g >= 1 ? g : (quest?.goalCount || 3);
-}
-
-export async function setRunsGoal(wk, n) {
-  const goal = Math.max(1, Math.min(RUNS_GOAL_MAX, Math.round(n) || 1));
-  await withWeekRecalc(wk, async () => {
-    const all = await getRunsGoals();
-    all[wk] = goal;
-    await dbPut('meta', { key: 'runsGoal', value: all });
-  });
+  const monday = todayKey(weekStartDate(wk));
+  const info = planForWeek(await loadSportPlans(), null, monday, monday);
+  return courseGoal(info, (await getRunsGoals())[wk], quest?.goalCount || 3);
 }
 
 export async function getSleepLog() { return (await dbGet('meta', 'sleepLog'))?.value || {}; }
@@ -31,7 +26,7 @@ export async function getSleepLog() { return (await dbGet('meta', 'sleepLog'))?.
 export async function saveSleepLog(m) { await dbPut('meta', { key: 'sleepLog', value: m }); }
 
 export async function toggleSleepNight(dateKey) {
-  if (dateKey > todayKey() || dateKey < GHOST_BEFORE) return;
+  if (dateKey > todayKey() || dateKey < ghostBefore()) return;
   const wk = weekKey(new Date(dateKey + 'T12:00:00'));
   await withWeekRecalc(wk, async () => {
     const log = await getSleepLog();
@@ -53,7 +48,7 @@ export async function migrateSleepCounter() {
     for (let i = 0; i < n; i++) {
       const d = new Date(ws.getFullYear(), ws.getMonth(), ws.getDate() + i);
       const k = todayKey(d);
-      if (k <= todayKey() && k >= GHOST_BEFORE) log[k] = true;
+      if (k <= todayKey() && k >= ghostBefore()) log[k] = true;
     }
     await saveSleepLog(log);
   }

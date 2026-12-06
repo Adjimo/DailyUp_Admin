@@ -1,9 +1,9 @@
 // To-do hebdomadaire : génération par rotation, report automatique, cases à cocher (sans XP).
 // Store planTodo ; curseurs et historique dans meta 'todoState'.
 import { dbAll, dbDelete, dbGet, dbPut } from '../core/db.js';
-import { YEAR_END, SCHOOL_START, addDays, mondayOf, parseKey, weekMode } from '../core/calendar.js';
+import { schoolStart, yearEnd, addDays, mondayOf, parseKey, weekMode } from '../core/calendar.js';
 import { todayKey } from '../core/dates.js';
-import { weekIndexOf } from './planning-data.js';
+import { weekIndexOf, withTimetableAt } from '../core/timetable.js';
 import { colleProgramNow } from './prefs.js';
 import { OTHER_SUBJECT, TODO_SUBJECTS } from './todo-data.js';
 import { cycleNow, loadCycle } from './todo-cycle.js';
@@ -21,10 +21,10 @@ async function loadState() {
 }
 const saveState = (st) => dbPut('meta', { key: STATE_KEY, value: st });
 
-const hasAnglaisColle = (monday) => {
+const hasAnglaisColle = (monday) => withTimetableAt(monday, () => {   // E5.7a : rotation de l'époque de cette semaine
   const i = weekIndexOf(monday);
   return i !== null && (colleProgramNow().rotation[i] || []).some(c => c.startsWith('A'));
-};
+});
 
 function makeItem(w, subj, key, label) {
   return { id: `${w}|${key}`, weekKey: w, subj, key, label, done: false, doneAt: null, carried: false, origin: null, carriedTo: null, custom: false, noCarry: false, day: 1, ord: nextOrd() };
@@ -136,7 +136,7 @@ async function rollover(all, today) {
 }
 
 async function run(today) {
-  const first = mondayOf(SCHOOL_START), last = mondayOf(YEAR_END);
+  const first = mondayOf(schoolStart()), last = mondayOf(yearEnd());
   let target = mondayOf(today);
   if (target < first) return;
   if (target > last) target = last;

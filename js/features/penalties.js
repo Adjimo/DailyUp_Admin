@@ -1,9 +1,11 @@
 // Malus, bonus, justifications et recalculs de semaine
 import { sportOn } from './prefs.js';
+import { epochAt, questApplies } from './model.js';
 import { nextWeekKey, prevWeekKey, todayKey, weekDateKeys, weekKey, weekStartDate } from '../core/dates.js';
 import { dailyGoalHours, makeGoalCtx, questGoalHours } from './work-goals.js';
 import { dbAll, dbAllLive, dbGet, dbPut } from '../core/db.js';
 import { awardXp, removeXp } from '../core/xp.js';
+import { xpEngineOn } from '../core/flags.js';
 import { computeCountXp, computeHoursXp, questSkillXp, recomputeAutoQuests } from './quests.js';
 import { setSubjectMinutes } from './work.js';
 
@@ -135,7 +137,8 @@ export async function computeWeekPenalties(wk) {
   let malusFactor = 0;
   const malusDetails = [];
   const gctxM = await makeGoalCtx();
-  for (const q of quests.filter(x => (x.category === 'main' || (fullRules && x.category === 'secondary')) && (sportOn() || x.id !== 'wq-runs'))) {
+  const epWk = epochAt(gctxM.model, weekDateKeys(wk)[0]);   // E6.4b-2 : époque de la semaine évaluée
+  for (const q of quests.filter(x => (x.category === 'main' || (fullRules && x.category === 'secondary')) && (sportOn() || x.id !== 'wq-runs') && questApplies(x, epWk))) {
     const c = completions.find(x => x.questId === q.id && x.weekKey === wk);
     const ratio = c?.ratio || 0;
     const exKey = `${wk}|${q.id}`;
@@ -159,7 +162,7 @@ export async function computeWeekPenalties(wk) {
   // Bonus des secondaires : un par quête, sur l'XP de référence de la quête.
   const bonuses = [];
   const gctx2 = await makeGoalCtx();
-  for (const q of quests.filter(x => x.category === 'secondary')) {
+  for (const q of quests.filter(x => x.category === 'secondary' && questApplies(x, epWk))) {
     const c = completions.find(x => x.questId === q.id && x.weekKey === wk);
     const ratio = c?.ratio || 0;
     const f = bonusFactorFromRatio(ratio);
@@ -256,6 +259,7 @@ export async function setSubjectMinutesSmart(dateKey, subjectKey, newMinutes, go
 // Note : éditer le workLog d'un jour déjà finalisé NE re-déclenche PAS le malus —
 // l'évaluation est définitive au passage de minuit.
 export async function applyPendingPenalties() {
+  if (!xpEngineOn()) return { applied: [] };   // v4 : plus de malus ni de bonus, aucune écriture
   if (!arePenaltiesActive()) return { applied: [], skipped: 'Avant le ' + PENALTIES_START };
   const today = new Date();
   const todayK = todayKey(today);

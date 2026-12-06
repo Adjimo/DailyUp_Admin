@@ -1,5 +1,5 @@
 // Records sportifs, VDOT et allures
-import { dbGet, dbPut } from '../core/db.js';
+import { dbAll, dbDelete, dbGet, dbPut } from '../core/db.js';
 import { analyseIntervals, formatDuration, formatPace, haversine } from './gpx.js';
 import { isRunActivity } from './schedule.js';
 
@@ -355,6 +355,83 @@ export async function checkAndUpdateRecords(activity) {
     }
   }
   return broken;
+}
+
+// ── E4.5 : records des séances d'un autre sport (musculation, yoga, vélo en salle…) ──
+// Record = meilleure valeur (maximum) d'une métrique du catalogue pour un sport. Clé du store `records` : `${sport}:${métrique}`.
+// Les records de course (RECORD_TYPES, clés sans « : ») ne sont JAMAIS touchés par ces fonctions.
+// Métriques exclues, faute de sens « plus = mieux » dans le catalogue : effort (ressenti), points / score / rounds (dépendent du match ; à trancher plus tard).
+export const SEANCE_RECORD_METRICS = ['duree', 'distance', 'denivele', 'longueurs', 'voies', 'charge'];
+export const seanceRecordId = (sport, metric) => `${sport}:${metric}`;
+export const isSeanceRecordId = (id) => typeof id === 'string' && id.includes(':');
+export const isSeanceRecordActivity = (a) => !!a && a.type === 'seance' && !!a.sport && a.sport !== 'course' && !!a.metrics && typeof a.metrics === 'object';
+
+// Candidats d'une séance : [{ id, sport, metric, value }] (valeurs numériques finies > 0, métriques éligibles seulement). Pur.
+export function seanceRecordCandidates(a) {
+  if (!isSeanceRecordActivity(a)) return [];
+  return SEANCE_RECORD_METRICS
+    .filter(m => Number.isFinite(a.metrics[m]) && a.metrics[m] > 0)
+    .map(m => ({ id: seanceRecordId(a.sport, m), sport: a.sport, metric: m, value: a.metrics[m] }));
+}
+
+// Meilleurs records de toutes les séances (pur). À valeur égale, la séance la plus ancienne garde le record (comme checkAndUpdateSeanceRecords : « strictement meilleur »).
+export function computeSeanceRecords(activities) {
+  const best = new Map();
+  const sorted = [...(activities || [])].filter(isSeanceRecordActivity).sort((a, b) => String(a.date).localeCompare(String(b.date)));
+  for (const a of sorted) for (const c of seanceRecordCandidates(a)) {
+    const cur = best.get(c.id);
+    if (!cur || c.value > cur.value) best.set(c.id, { id: c.id, value: c.value, activityId: a.id, date: a.date, previousValue: null, sport: c.sport, metric: c.metric });
+  }
+  return [...best.values()].sort((a, b) => a.id.localeCompare(b.id));
+}
+
+// À l'ajout d'une séance : met à jour les records battus. Renvoie [{ id, sport, metric, value, previous, first }]. N'écrit que si un record est battu.
+export async function checkAndUpdateSeanceRecords(activity) {
+  const broken = [];
+  for (const c of seanceRecordCandidates(activity)) {
+    const existing = await dbGet('records', c.id);
+    if (existing && !(c.value > existing.value)) continue;
+    await dbPut('records', { id: c.id, value: c.value, activityId: activity.id, date: activity.date, previousValue: existing?.value ?? null, sport: c.sport, metric: c.metric });
+    broken.push({ id: c.id, sport: c.sport, metric: c.metric, value: c.value, previous: existing?.value ?? null, first: !existing });
+  }
+  return broken;
+}
+
+// Après modification ou suppression d'une séance : reconstruit UNIQUEMENT les records de séances (clés avec « : ») ; ceux de la course ne sont pas touchés.
+export async function recomputeSeanceRecords(activities) {
+  const want = computeSeanceRecords(activities);
+  const wantIds = new Set(want.map(r => r.id));
+  for (const r of await dbAll('records')) if (isSeanceRecordId(r.id) && !wantIds.has(r.id)) await dbDelete('records', r.id);
+  for (const r of want) await dbPut('records', r);
+  return want;
+}
+
+// ── Affichage des records par sport (Stats) : lignes prêtes à afficher, sans HTML ni écran. Pur. ──
+// `records` = State.records ({ id: record }) ; `catalog` = catalogue de sports (libellés et unités du pack, rien d'inventé).
+// Sports dans l'ordre du catalogue, métriques dans l'ordre de SEANCE_RECORD_METRICS ; un sport sans record n'apparaît pas.
+const labelOf = (x) => (x?.label && typeof x.label === 'object' ? x.label.fr : x?.label) || '';
+export function formatSeanceRecordValue(metric, value, unit) {
+  if (!Number.isFinite(value)) return '—';
+  const n = Math.round(value * 100) / 100;
+  if (metric === 'duree') return n >= 60 ? `${Math.floor(n / 60)}h${String(Math.round(n % 60)).padStart(2, '0')}` : `${n} min`;
+  return !unit || unit === 'n' ? String(n) : `${n} ${unit}`;
+}
+export function seanceRecordRows(records, catalog) {
+  const bySport = new Map();
+  for (const r of Object.values(records || {})) {
+    if (!isSeanceRecordId(r?.id) || !r.sport || !SEANCE_RECORD_METRICS.includes(r.metric) || !Number.isFinite(r.value)) continue;
+    if (!bySport.has(r.sport)) bySport.set(r.sport, []);
+    bySport.get(r.sport).push(r);
+  }
+  const order = [...(catalog?.sports?.keys?.() || [])];
+  const sports = [...bySport.keys()].sort((a, b) => (order.indexOf(a) < 0 ? 1e9 : order.indexOf(a)) - (order.indexOf(b) < 0 ? 1e9 : order.indexOf(b)));
+  return sports.map(sport => ({
+    sport, label: labelOf(catalog?.get?.(sport)) || sport,
+    rows: bySport.get(sport).sort((a, b) => SEANCE_RECORD_METRICS.indexOf(a.metric) - SEANCE_RECORD_METRICS.indexOf(b.metric)).map(r => {
+      const m = catalog?.metricsOf?.(sport)?.find(x => x.id === r.metric);
+      return { id: r.id, metric: r.metric, label: labelOf(m) || r.metric, value: r.value, unit: m?.unit || '', text: formatSeanceRecordValue(r.metric, r.value, m?.unit), date: r.date || null };
+    })
+  }));
 }
 
 export function formatRecordValue(type, value) {
