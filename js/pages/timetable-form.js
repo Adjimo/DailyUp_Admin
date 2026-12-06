@@ -4,6 +4,7 @@ import { el, addBtn } from '../ui/helpers.js';
 import { addCourseAndSave, updateCourseAndSave, removeCourseAndSave, todayNow } from '../features/timetable-edit.js';
 import { DAY_NAMES } from '../features/timetable-view.js';
 import { RULE_KINDS, courseFields, reanchor, formToInput, badMessage, resultMessage, MAX_TEXT } from '../features/timetable-form.js';
+import { enhanceSelect } from '../ui/sheet.js';
 
 const field = (label, input, key) => el('label', { class: 'pl-field', 'data-f': key }, [el('span', {}, label), input]);
 
@@ -61,7 +62,7 @@ export function courseForm({ course = null, day = 1, subjects = [], onDone, onCa
 
   const node = el('div', { class: 'pl-form tt-form', 'data-tt-form': course ? 'edit' : 'add' }, [
     el('div', { class: 'pl-hint' }, course ? 'Modifier ce cours' : 'Nouveau cours'),
-    field('Jour', sel, 'day'), el('div', { class: 'pl-row2' }, [field('Début', inStart, 'start'), field('Fin', inEnd, 'end')]),
+    field('Jour', enhanceSelect(sel, { title: 'Jour du cours' }), 'day'), el('div', { class: 'pl-row2' }, [field('Début', inStart, 'start'), field('Fin', inEnd, 'end')]),
     field('Titre', inTitle, 'title'), field('Matière', inSubj, 'subj'), dl,
     el('div', { class: 'pl-row2' }, [field('Enseignant (facultatif)', inTeacher, 'teacher'), field('Salle (facultatif)', inRoom, 'room')]),
     v.locked ? lockedNote : el('div', { class: 'pl-field' }, [el('span', {}, 'Répétition'), seg]), anchorF, untilF, msg,

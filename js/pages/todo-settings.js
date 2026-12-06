@@ -9,6 +9,7 @@ import { todayKey } from '../core/dates.js';
 import { mondayOf, parseKey } from '../core/calendar.js';
 import { addBtn, el } from '../ui/helpers.js';
 import { SUBJ_ICON, iconHtml, subjClass } from '../ui/icons.js';
+import { askConfirm } from '../ui/sheet.js';
 
 const subjIcon = (id) => `<span class="${subjClass(id)}">${iconHtml(SUBJ_ICON[id] || 'book')}</span>`;
 const DAY_SHORT = ['L', 'M', 'M', 'J', 'V', 'S', 'D'];
@@ -84,7 +85,7 @@ export async function renderTodoSettings(root) {
   function drawCycles() {
     cycle.subjects.forEach((sub, i) => body.appendChild(cycleCard(sub, i)));
     body.appendChild(el('button', { class: 'ts-danger', onclick: async () => {
-      if (!confirm('Remplacer tous les cycles par les valeurs par défaut ?')) return;
+      if (!(await askConfirm({ title: 'Remplacer tous les cycles ?', text: 'Les cycles reprendront leurs valeurs par défaut.', confirmLabel: 'Remplacer', danger: true }))) return;
       Object.assign(cycle, JSON.parse(JSON.stringify(await resetCycle()))); await purgeDisabledTodo(); keepScroll(draw);
     } }, 'Valeurs par défaut'));
   }
@@ -125,7 +126,7 @@ export async function renderTodoSettings(root) {
       el('span', { class: 'cy-lab' }, 'Reporter si non fait'),
       toggle(!r.noCarry, async (v) => { r.noCarry = !v; await saveR(); keepScroll(draw); }, 'Reporter')
     ]));
-    b.appendChild(el('button', { class: 'ts-danger', onclick: async () => { if (!confirm(`Supprimer « ${r.label} » ?`)) return; recur.items.splice(ri, 1); await saveR(); keepScroll(draw); } }, 'Supprimer cet élément'));
+    b.appendChild(el('button', { class: 'ts-danger', onclick: async () => { if (!(await askConfirm({ title: `Supprimer « ${r.label} » ?`, confirmLabel: 'Supprimer', danger: true }))) return; recur.items.splice(ri, 1); await saveR(); keepScroll(draw); } }, 'Supprimer cet élément'));
     card.appendChild(b);
     return card;
   }

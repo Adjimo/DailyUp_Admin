@@ -11,6 +11,7 @@ import { courseForm, addCourseButton } from './timetable-form.js';
 import { epochPanelModel } from '../features/epoch-panel.js';
 import { epochPanel } from './epoch-panel.js';
 import { availabilityButtons, availabilityScreen, rangeForm, titlesScreen, titleForm } from './availability-form.js';
+import { enhanceSelect } from '../ui/sheet.js';
 
 // `actions` (facultatif) : { onAdd(day), onEdit(course), onAvail(), onTitles(), onCancelled(text) } ; `overrides` : modifications du planning (D74, lues par l'appelant) ; sans lui, lecture seule (comme avant). `message` : texte d'un enregistrement réussi.
 export function renderTimetableBody(view, selected, onSelect, actions = null, message = '', overrides = []) {
@@ -23,7 +24,7 @@ export function renderTimetableBody(view, selected, onSelect, actions = null, me
   if (view.epochs.length > 1) {
     const sel = el('select', { 'aria-label': 'Version de l’emploi du temps' }, view.epochs.map(e => el('option', { value: String(e.index), ...(e.index === cur.index ? { selected: 'selected' } : {}) }, e.label)));
     sel.addEventListener('change', () => onSelect(Number(sel.value)));
-    body.appendChild(el('label', { class: 'pl-field' }, [el('span', {}, 'Version affichée'), sel]));
+    body.appendChild(el('label', { class: 'pl-field' }, [el('span', {}, 'Version affichée'), enhanceSelect(sel, { title: 'Version affichée' })]));
   }
   const last = view.epochs[view.epochs.length - 1], editable = !!actions && cur.index === last.index;
   if (actions && !editable) body.appendChild(el('div', { class: 'pl-hint', 'data-tt-readonly': '1' }, cur.state === 'past' ? 'Cette version est passée : elle ne se modifie pas.' : `Pour modifier, choisis la version « ${last.label} ».`));

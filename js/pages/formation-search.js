@@ -3,33 +3,30 @@
 // Tous les textes viennent des packs et sont posés en nœuds texte, jamais en HTML.
 import { el } from '../ui/helpers.js';
 import { modal } from './echeances.js';
-import { categoryChoices, listFormations, formationPreview, pctText, ESTIMATION_LABEL, ESTIMATION_NOTE } from '../features/formation-view.js';
+import { categoryChoices, listFormations, formationPreview, ESTIMATION_LABEL } from '../features/formation-view.js';
+import { enhanceSelect } from '../ui/sheet.js';
 
 export function previewNode(pv) {
+  // E7 L1 (R5, R7) : seulement les gros titres : formation, compétences, sous-compétences (aucun poids, aucune phrase d'explication).
   const box = el('div', { class: 'pl-list fm-preview', 'data-fm-preview': pv.id });
   box.appendChild(el('div', { class: 'pl-card' }, [el('div', { class: 'pl-body' }, [
     el('div', { class: 'pl-title', 'data-fm-title': '1' }, pv.label),
     el('div', { class: 'pl-meta' }, pv.categoryLabel),
-    ...(pv.estimation ? [el('div', { class: 'pl-meta', 'data-fm-estimation': '1' }, ESTIMATION_LABEL)] : [])
+    ...(pv.estimation ? [el('div', { class: 'fm-chip fm-chip-est', 'data-fm-estimation': '1' }, ESTIMATION_LABEL)] : [])
   ])]));
-  if (pv.workPct) box.appendChild(el('div', { class: 'pl-hint', 'data-fm-work': '1' }, `Part du temps libre consacrée au travail : environ ${pctText(pv.workPct.value)}` + (pv.workPct.min != null && pv.workPct.max != null ? ` (entre ${pctText(pv.workPct.min)} et ${pctText(pv.workPct.max)})` : '') + '.'));
-  box.appendChild(el('h3', { class: 'tt-day' }, 'Compétences et répartition du travail'));
   for (const c of pv.competences) {
-    box.appendChild(el('div', { class: 'pl-card', 'data-fm-comp': c.id }, [el('div', { class: 'pl-body' }, [
-      el('div', { class: 'pl-title' }, `${c.label} · ${pctText(c.pct)}`),
-      ...c.subjects.map((s) => el('div', { class: 'pl-meta', 'data-fm-subject': s.id }, `${s.label} · ${pctText(s.pct)}`))
+    box.appendChild(el('div', { class: 'pl-card fm-comp', 'data-fm-comp': c.id }, [el('div', { class: 'pl-body' }, [
+      el('div', { class: 'pl-title' }, c.label),
+      ...(c.subjects.length ? [el('div', { class: 'fm-chips' }, c.subjects.map((s) => el('span', { class: 'fm-chip', 'data-fm-subject': s.id }, s.label)))] : [])
     ])]));
   }
   if (pv.specialties) {
     const s = pv.specialties;
-    box.appendChild(el('div', { class: 'pl-card', 'data-fm-spe': '1' }, [el('div', { class: 'pl-body' }, [
-      el('div', { class: 'pl-title' }, `Tes spécialités · ${pctText(100 - s.tronc)}`),
-      el('div', { class: 'pl-meta' }, `${s.slots === 1 ? '1 spécialité' : `${s.slots} spécialités`} à choisir ensuite parmi ${s.catalog.length}${s.each ? ` (environ ${pctText(s.each)} chacune)` : ''}.`),
-      el('div', { class: 'pl-meta' }, s.catalog.join(' · '))
+    box.appendChild(el('div', { class: 'pl-card fm-comp', 'data-fm-spe': '1' }, [el('div', { class: 'pl-body' }, [
+      el('div', { class: 'pl-title' }, `Spécialités · ${s.slots} à choisir`),
+      el('div', { class: 'fm-chips' }, s.catalog.map((name) => el('span', { class: 'fm-chip' }, name)))
     ])]));
   }
-  box.appendChild(el('div', { class: 'pl-hint' }, 'Le sport et la discipline s’ajoutent à ces compétences pour toutes les formations.'));
-  if (pv.estimation) box.appendChild(el('div', { class: 'pl-hint', 'data-fm-note': '1' }, ESTIMATION_NOTE));
   return box;
 }
 
@@ -50,7 +47,7 @@ export function openFormationSearch(opts = {}) {
     results.replaceChildren(...r.items.map((f) => el('button', { type: 'button', class: 'pl-card pl-tap fm-item', 'data-fm-item': f.id, onclick: () => showPreview(f.id) }, [el('div', { class: 'pl-body' }, [el('div', { class: 'pl-title' }, f.label), el('div', { class: 'pl-meta' }, f.categoryLabel)])])));
   };
 
-  const draw = () => host.replaceChildren(el('label', { class: 'pl-field' }, [el('span', {}, 'Rechercher'), input]), el('label', { class: 'pl-field' }, [el('span', {}, 'Catégorie'), select]), count, results);
+  const draw = () => host.replaceChildren(el('label', { class: 'pl-field' }, [el('span', {}, 'Rechercher'), input]), el('label', { class: 'pl-field' }, [el('span', {}, 'Catégorie'), enhanceSelect(select, { title: 'Catégorie de formation' })]), count, results);
 
   const showPreview = async (id) => {
     let pv = null;
@@ -58,7 +55,7 @@ export function openFormationSearch(opts = {}) {
     const nodes = [];
     if (!pv) nodes.push(el('div', { class: 'pl-note tt-msg tt-err', role: 'alert', 'data-fm-error': '1' }, 'Cette formation n’est pas disponible pour le moment.'));
     else nodes.push(previewNode(pv));
-    if (pv && typeof opts.onChoose === 'function') nodes.push(el('button', { type: 'button', class: 'btn full', 'data-fm-choose': pv.id, onclick: () => opts.onChoose(pv.id) }, 'Choisir cette formation'));
+    if (pv && typeof opts.onChoose === 'function') nodes.push(el('button', { type: 'button', class: 'btn primary full', 'data-fm-choose': pv.id, onclick: () => opts.onChoose(pv.id) }, 'Choisir cette formation'));
     nodes.push(el('button', { type: 'button', class: 'btn ghost full', 'data-fm-back': '1', onclick: () => { draw(); refresh(); } }, 'Retour'));
     host.replaceChildren(...nodes);
   };

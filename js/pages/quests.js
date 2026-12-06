@@ -29,6 +29,7 @@ import { render } from '../ui/router.js';
 import { renderDayTodo } from '../ui/todo-widgets.js';
 
 import { dailyGoalHours } from '../features/work-goals.js';
+import { enhanceSelect } from '../ui/sheet.js';
 
 
 // Page « Aujourd'hui » : tableau de bord du jour (sport, temps de travail par matière) + to-do du jour.
@@ -295,6 +296,7 @@ export async function showRunsExcuseModal(q) {
   `;
   overlay.appendChild(modal);
   document.body.appendChild(overlay);
+  enhanceSelect(modal.querySelector('#ex-week'), { title: 'Semaine' }); enhanceSelect(modal.querySelector('#ex-reason'), { title: 'Motif' });
   const $ = (id) => modal.querySelector(id);
   const close = () => overlay.remove();
   $('.gpx-preview-close').addEventListener('click', close);

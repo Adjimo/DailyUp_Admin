@@ -5,6 +5,7 @@ import { DEFAULT_SETTINGS, getCaracSettings, saveCaracSettings } from '../featur
 import { getModel, epochAt } from '../features/model.js';
 import { el, showToast } from '../ui/helpers.js';
 import { iconHtml } from '../ui/icons.js';
+import { askConfirm } from '../ui/sheet.js';
 
 // Répartition du travail entre matières (poids en %, normalisés) ; l'objectif en heures vient du temps libre × % de travail.
 const SUBJECT_LABELS = { maths: 'Maths', physique: 'Physique', si: 'SI / Info', langues: 'Anglais', francais: 'Français' };
@@ -101,7 +102,7 @@ export async function renderCaracsSettings(root, forceOpen = false) {
     showToast({ type: 'xp', icon: 'check', title: 'Caractéristiques recalculées', text: 'Réglages enregistrés.' }, 3000);
   };
   const reset = async () => {
-    if (!confirm('Rétablir tous les réglages par défaut et recalculer les caractéristiques ?')) return false;
+    if (!(await askConfirm({ title: 'Rétablir les réglages par défaut ?', text: 'Les caractéristiques seront recalculées.', confirmLabel: 'Rétablir', danger: true }))) return false;
     await saveCaracSettings({ workPct: DEFAULT_SETTINGS.workPct, subjectWeights: { ...DEFAULT_SETTINGS.subjectWeights } });
     const nx = fold.nextSibling; fold.remove();
     await renderCaracsSettings(root, true);

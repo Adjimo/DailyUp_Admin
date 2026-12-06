@@ -15,6 +15,7 @@ import { renderCaracsCard } from './caracs-card.js';
 import { renderCaracPanels } from './skills-panels.js';
 import { openEcheances } from './echeances.js';
 import { deadlineOn, gamifyOn } from '../features/prefs.js';
+import { askText } from '../ui/sheet.js';
 
 export function greeting() {
   const h = new Date().getHours();
@@ -42,7 +43,7 @@ export function renderHome(root) {
 
   // Header compact (nom modifiable, ancienneté, rouage Options)
   const editBtn = el('button', { class: 'btn ghost sm', 'aria-label': 'Modifier le nom', onclick: async () => {
-    const name = prompt('Ton nom :', p.name);
+    const name = await askText({ title: 'Ton nom', value: p.name, placeholder: 'Ton nom', maxLength: 30 });
     if (name && name.trim()) { p.name = name.trim(); await dbPut('profile', p); await loadAll(); render(); }
   }, html: iconHtml('pencil') });
   fit.appendChild(el('div', { class: 'header home-head flex between' }, [

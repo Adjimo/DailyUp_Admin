@@ -21,6 +21,7 @@ import { echeanceForm, examMode, openEcheanceEditor, openEcheances } from './ech
 import { loadAll as loadAllData } from '../features/seed.js';
 import { epochAt, getModel } from '../features/model.js';
 import { DEFAULT_PERIOD_BLOCKS, PLAN_CATS, PLAN_SWATCHES, applyPlanColors, periodBlocksFor, planColor, prefsNow, savePrefs } from '../features/prefs.js';
+import { enhanceSelect } from '../ui/sheet.js';
 
 
 const view = { monday: null, day: null };
@@ -256,7 +257,7 @@ function openEditor(ev, week, rerender, opts = {}) {
   const ADD_CATS = PLAN_CATS.filter(c => c.key !== 'libre');   // le temps libre est calculé, on ne l'ajoute pas à la main
   let curCat = ADD_CATS.some(c => c.key === (opts.cat || cur.type)) ? (opts.cat || cur.type) : 'autre';
   const echForm = echeanceForm(null, { date: cur.date });
-  const fTitle = field('Intitulé', inTitle), fDay = field('Jour', inDay);
+  const fTitle = field('Intitulé', inTitle), fDay = field('Jour', enhanceSelect(inDay, { title: 'Jour' }));
   const syncEch = () => { const e = curCat === 'echeance'; fTitle.hidden = fDay.hidden = timeRow.hidden = e; echForm.node.hidden = !e; if (scopeBox) scopeBox.hidden = hintScope.hidden = e; };
   // Catégories : pastille de couleur à gauche du nom ; les champs proposés dépendent de la catégorie.
   const catBox = el('div', { class: 'pl-cats', role: 'radiogroup', 'aria-label': 'Catégorie' }, ADD_CATS.map(c => el('button', {
@@ -411,7 +412,7 @@ function openBlocks({ title, sub, blocks, save, reset, resetLabel, rerender }) {
       st.addEventListener('change', () => { r.start = st.value; upd(); }); en.addEventListener('change', () => { r.end = en.value; upd(); });
       body.appendChild(el('div', { class: 'pl-block-row' }, [
         el('span', { class: 'pl-cat-dot', style: `background:var(--ev-${r.kind === 'work' ? 'libre' : 'pause'})` }),
-        kind, st, en,
+        enhanceSelect(kind, { title: 'Type de plage' }), st, en,
         el('button', { type: 'button', class: 'btn ghost sm', 'aria-label': 'Supprimer ce bloc', onclick: () => { rows.splice(i, 1); draw(); }, html: iconHtml('close') })
       ]));
     });

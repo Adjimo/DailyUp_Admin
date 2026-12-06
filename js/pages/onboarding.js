@@ -41,9 +41,9 @@ const PAGES = [
 const page = (key) => PAGES.find(pg => pg.key === key);
 const NEW_PAGES = [
   page('name'),
-  { key: 'formation', type: 'formation', icon: 'books', title: 'Ta formation', text: 'Cherche ta classe ou ta filière. Tu verras un aperçu avant de choisir, et tu pourras la changer plus tard.' },
-  { key: 'sportNew', type: 'sportNew', icon: 'run', title: 'Veux-tu suivre ton sport ?', text: 'Choisis tes sports et le nombre de séances par semaine. Tu pourras le changer dans Options.' },
-  { key: 'apercu', type: 'apercu', icon: 'chart', title: 'Ton aperçu', text: 'Voici comment ton travail sera réparti. C’est une estimation, à ajuster ensuite.' },
+  { key: 'formation', type: 'formation', icon: 'books', title: 'Ta formation', text: '' },
+  { key: 'sportNew', type: 'sportNew', icon: 'run', title: 'Veux-tu suivre ton sport ?', text: '' },
+  { key: 'apercu', type: 'apercu', icon: 'chart', title: 'Ton aperçu', text: '' },
   page('gamify'),
   page('hours'),
   { ...page('workPct'), title: 'Ton rythme de travail', text: 'Quelle part de ton temps libre veux-tu consacrer au travail ? Le point de départ est une estimation pour ta formation.' },
@@ -214,7 +214,7 @@ async function runOnboarding() {
       el('div', { class: 'ob-card' }, [
         el('div', { class: 'ob-ico', html: iconHtml(pg.icon) }),
         el('h2', {}, pg.title),
-        el('p', { class: 'mute' }, pg.text),
+        ...(pg.text ? [el('p', { class: 'mute' }, pg.text)] : []),
         body(pg),
         ...(err ? [el('div', { class: 'pl-note tt-msg tt-err', role: 'alert', 'data-ob-error': '1', style: 'margin-top:14px' }, err.join(' ')),
           el('button', { type: 'button', class: 'btn ghost full', 'data-ob-skip': '1', style: 'margin-top:10px', onclick: () => { err = null; finish(true); } }, 'Terminer sans choisir de formation')] : [])

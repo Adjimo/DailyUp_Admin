@@ -23,6 +23,7 @@ import { el, escapeHtml, showToast, onAction } from '../ui/helpers.js';
 import { buildRunsExcuse } from './quests.js';
 import { iconHtml } from '../ui/icons.js';
 import { render } from '../ui/router.js';
+import { askConfirm, enhanceSelects } from '../ui/sheet.js';
 
 // Une sortie ajoutée, supprimée ou modifiée dans une semaine passée change les caractéristiques : on les recalcule (semaines closes, déterministe).
 const refreshCaracs = () => recomputeCaracs().catch(err => console.error('Caracs failed', err));
@@ -131,7 +132,7 @@ export function renderSport(root) {
     setTimeout(() => {
       card.querySelector('#edit-act').addEventListener('click', () => editActivity(sel));
       onAction(card.querySelector('#del-act'), async () => {
-        if (!confirm(`Supprimer "${sel.name}" ?`)) return false;
+        if (!(await askConfirm({ title: `Supprimer « ${sel.name} » ?`, text: 'La sortie sera retirée de tes sorties.', confirmLabel: 'Supprimer', danger: true }))) return false;
         const ok = await deleteActivity(sel);
         if (!ok) return;
         State.currentActivity = State.activities[0] || null;
@@ -474,6 +475,7 @@ async function buildPlanCard(box) {
       : `<div class="dim text-xs mb-1">Cette semaine (verrouillé)</div>${curRows}`}
     <div class="dim text-xs mb-1 mt-3">Semaine du ${formatDate(nxt.monday)}${nxt.source === 'stored' ? '' : ' (proposé : même plan que la semaine précédente)'}</div>
     ${editor(nxt.monday, dNext, sameNext)}`;
+  enhanceSelects(box, { title: 'Ajouter un sport', skipEmpty: true });
   const err = (wk, m) => { const n = box.querySelector(`.pl-err[data-w="${wk}"]`); if (n) n.textContent = m; };
   const apply = (wk, r) => { if (!r.ok) { err(wk, r.reason === 'too-many-sports' ? 'Nombre maximum de sports atteint.' : r.reason === 'max' ? 'Maximum atteint.' : ''); return; } drafts[wk].planned = r.plan; buildPlanCard(box); };
   box.querySelectorAll('.pl-step').forEach(b => b.addEventListener('click', () => apply(b.dataset.w, planStep(drafts[b.dataset.w].planned, b.dataset.s, Number(b.dataset.d)))));
@@ -521,6 +523,7 @@ async function openSeance(existing = null) {
     </div>`;
   overlay.appendChild(modal);
   document.body.appendChild(overlay);
+  enhanceSelects(modal, { title: 'Sport de la séance' });
   const close = () => overlay.remove();
   const q = (c) => modal.querySelector(c);
   const drawFields = () => {
@@ -947,6 +950,7 @@ export async function editActivity(activity) {
   `;
   overlay.appendChild(modal);
   document.body.appendChild(overlay);
+  enhanceSelects(modal, { title: 'Catégorie de la sortie' });
 
   const close = () => overlay.remove();
   modal.querySelector('.gpx-preview-close').addEventListener('click', close);
