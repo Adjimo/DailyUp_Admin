@@ -1,6 +1,7 @@
 // Page Sport
-import { formatDate, todayKey, weekKey } from '../core/dates.js';
+import { formatDate, startOfWeek, todayKey, weekKey } from '../core/dates.js';
 import { dbAll, dbAllLive, dbClear, dbDelete, dbPut, isGhostDate } from '../core/db.js';
+import { ghostBefore, thresholdLabel } from '../core/thresholds.js';
 import { State } from '../core/state.js';
 import { gamifyOn } from '../features/prefs.js';
 import { awardXp, deriveLevel, removeXp } from '../core/xp.js';
@@ -8,23 +9,29 @@ import { activityTypeIcon, activityXp, analyseIntervals, defaultActivityName, de
 import { recomputeCaracs } from '../features/caracs.js';
 import { applyPendingPenalties, withWeekRecalc } from '../features/penalties.js';
 import { computeCountXp, computeHoursXp, questSkillXp, recomputeAutoQuests } from '../features/quests.js';
-import { RECORD_TYPES, checkAndUpdateRecords, computeSplits, formatRecordValue, renderActivityDetailHtml } from '../features/records.js';
+import { RECORD_TYPES, checkAndUpdateRecords, recomputeSeanceRecords, computeSplits, formatRecordValue, renderActivityDetailHtml } from '../features/records.js';
 import { SPORT_TYPES, isRunActivity } from '../features/schedule.js';
 import { loadAll } from '../features/seed.js';
+import { loadMapLibre } from '../features/map-loader.js';
+import { getSportCatalog } from '../features/sports.js';
+import { MAX_PER_SPORT, planAdd, planRemove, planStep, savePlanForWeek, weekPlansView } from '../features/plan-edit.js';
+import * as model from '../features/model.js';
+import { buildSeance, checkSeance, removeSeance, saveSeance, seanceFields, seanceSports, seanceSummary, updateSeance } from '../features/seance.js';
 import { runsGoalFor } from '../features/weekly-goals.js';
 import { SUBJECTS, computeWorkXp } from '../features/work.js';
 import { el, escapeHtml, showToast, onAction } from '../ui/helpers.js';
-import { buildRunsControls } from './quests.js';
+import { buildRunsExcuse } from './quests.js';
 import { iconHtml } from '../ui/icons.js';
 import { render } from '../ui/router.js';
 
 // Une sortie ajoutée, supprimée ou modifiée dans une semaine passée change les caractéristiques : on les recalcule (semaines closes, déterministe).
 const refreshCaracs = () => recomputeCaracs().catch(err => console.error('Caracs failed', err));
 
-// Contrôles « sorties de la semaine » construits avant l'affichage de la page (évite qu'ils apparaissent après coup).
+// Justification « semaine sans sortie » construite avant l'affichage de la page (évite qu'elle apparaisse après coup).
 export async function prefetchSport() {
   const q = State.quests.find(x => x.id === 'wq-runs');
-  State._runsCtl = q ? await buildRunsControls(q) : null;
+  State._runsCtl = q ? await buildRunsExcuse(q) : null;
+  try { State._sportCatalog = await getSportCatalog(); } catch (e) { State._sportCatalog = null; }   // E4.3 : libellés des séances (absent = repli sur l'id du sport)
 }
 
 export function renderSport(root) {
@@ -35,7 +42,8 @@ export function renderSport(root) {
   fileInput.addEventListener('change', onGpxFile);
   const menu = el('div', { class: 'sp-add-menu hidden', role: 'menu' }, [
     el('button', { type: 'button', class: 'sp-add-item', role: 'menuitem', onclick: () => { closeMenu(); fileInput.click(); }, html: '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg><span>Importer un GPX</span>' }),
-    el('button', { type: 'button', class: 'sp-add-item', role: 'menuitem', onclick: () => { closeMenu(); openManualActivity(); }, html: iconHtml('pencil') + '<span>Saisie manuelle</span>' })
+    el('button', { type: 'button', class: 'sp-add-item', role: 'menuitem', onclick: () => { closeMenu(); openManualActivity(); }, html: iconHtml('pencil') + '<span>Saisie manuelle</span>' }),
+    el('button', { type: 'button', class: 'sp-add-item', role: 'menuitem', onclick: () => { closeMenu(); openSeance(); }, html: iconHtml('bolt') + '<span>Séance (autre sport)</span>' })
   ]);
   const addBtn = el('button', { type: 'button', class: 'btn-gpx', 'aria-haspopup': 'menu', 'aria-expanded': 'false', title: 'Ajouter une sortie' });
   addBtn.innerHTML = `<span style="font-size:1.15rem;font-weight:700;line-height:1;">+</span><span>Sortie</span>`;
@@ -50,15 +58,19 @@ export function renderSport(root) {
   title.append(addWrap);
   page.appendChild(title);
 
-  // Objectif de sorties de la semaine (− / +) et justification : réglés ici, côté sport.
-  // Même carte que « Aujourd'hui » (.block : icône, titre, sous-titre) avec le compteur − / + à droite.
-  const runsBox = el('div', { class: 'block sp-runs' });
-  runsBox.innerHTML = `<div class="block-icon">${iconHtml('run')}</div><div class="block-body"><div class="block-title">Sorties de la semaine</div><div class="dim text-xs">Objectif · sorties par semaine</div></div>`;
-  page.appendChild(runsBox);
+  // E4.4 : plan de séances par sport (semaine en cours verrouillée, semaine suivante modifiable).
+  const planBox = el('div', { class: 'card mb-3 sp-plan' });
+  page.appendChild(planBox);
+  buildPlanCard(planBox).catch(err => { console.error('Plan failed', err); planBox.remove(); });
+  // E4.4 (D45) : plus de réglage séparé du nombre de sorties (le plan de séances le remplace) ; la justification d'une semaine sans sortie reste ici.
   const runsQ = State.quests.find(q => q.id === 'wq-runs');
-  if (!runsQ) runsBox.remove();
-  else if (State._runsCtl) { runsBox.appendChild(State._runsCtl); State._runsCtl = null; }   // préchargé : posé sans délai
-  else buildRunsControls(runsQ).then(c => runsBox.appendChild(c));
+  if (runsQ) {
+    const exBox = el('div', { class: 'block sp-runs' });
+    exBox.innerHTML = `<div class="block-icon">${iconHtml('run')}</div><div class="block-body"><div class="block-title">Semaine sans sortie</div><div class="dim text-xs">Justifie une semaine (malade, autre) pour la neutraliser</div></div>`;
+    page.appendChild(exBox);
+    if (State._runsCtl) { exBox.appendChild(State._runsCtl); State._runsCtl = null; }
+    else buildRunsExcuse(runsQ).then(c => exBox.appendChild(c));
+  }
 
   if (State.activities.length === 0) {
     const empty = el('div', { class: 'card center', style: 'padding:40px; text-align:center;', html: `
@@ -85,26 +97,26 @@ export function renderSport(root) {
   const sel = State.currentActivity;
   if (sel) {
     const typeIcon = activityTypeIcon(sel.type);
-    const detailHtml = renderActivityDetailHtml(sel);
+    const detailHtml = sel.type === 'seance' ? '' : renderActivityDetailHtml(sel);
     const hasDetail = !!detailHtml && detailHtml.trim().length > 0;
     const isExpanded = !!State._detailsExpanded;
     const card = el('div', { class: 'card mb-4', html: `
       <div class="flex between mb-2">
         <div>
           <div class="text-lg" style="font-weight:600;">${iconHtml(typeIcon)} ${escapeHtml(sel.name)}</div>
-          <div class="dim text-sm">${formatDate(sel.date)} · ${SPORT_TYPES[sel.type]?.label || sel.type}</div>
+          <div class="dim text-sm">${formatDate(sel.date)} · ${sel.type === 'seance' ? seanceLabel(sel.sport) : (SPORT_TYPES[sel.type]?.label || sel.type)}</div>
         </div>
         <div class="flex gap-2">
           <button class="btn ghost sm" id="edit-act" title="Modifier">${iconHtml('pencil')}</button>
           <button class="btn ghost sm danger" id="del-act">Suppr.</button>
         </div>
       </div>
-      <div class="metrics">
+      ${sel.type === 'seance' ? `<div class="dim text-sm">${escapeHtml(seanceLine(sel))}</div>` : `<div class="metrics">
         <div class="metric"><div class="m-val grad-text">${sel.distanceKm}</div><div class="m-lbl">km</div></div>
         <div class="metric"><div class="m-val grad-text">${sel.elevGain}</div><div class="m-lbl">m D+</div></div>
         <div class="metric"><div class="m-val grad-text">${formatDuration(sel.duration)}</div><div class="m-lbl">durée</div></div>
         <div class="metric"><div class="m-val grad-text">${formatPace(sel.avgPace)}</div><div class="m-lbl">allure</div></div>
-      </div>
+      </div>`}
       ${hasDetail ? `
         <button class="details-toggle" id="details-toggle">
           <span>Détails</span>
@@ -123,7 +135,7 @@ export function renderSport(root) {
         const ok = await deleteActivity(sel);
         if (!ok) return;
         State.currentActivity = State.activities[0] || null;
-        showToast({ type: 'xp', title: 'Sortie supprimée', text: gamifyOn() ? `−${sel.xpAwarded || 0} XP rendus` : 'Elle est retirée de tes sorties.' });
+        showToast({ type: 'xp', title: 'Sortie supprimée', text: 'Elle est retirée de tes sorties.' });
         render();
       });
       const toggle = card.querySelector('#details-toggle');
@@ -180,9 +192,9 @@ export function renderSport(root) {
         <div class="act-icon">${iconHtml(ti)}</div>
         <div class="act-body">
           <div class="act-title">${escapeHtml(a.name)}</div>
-          <div class="act-meta">${formatDate(a.date)} • ${a.distanceKm} km • ${a.elevGain} m D+</div>
+          <div class="act-meta">${formatDate(a.date)} • ${a.type === 'seance' ? escapeHtml(seanceLine(a)) : `${a.distanceKm} km • ${a.elevGain} m D+`}</div>
         </div>
-        <div class="act-pace">${formatDuration(a.duration)}</div>
+        <div class="act-pace">${a.duration ? formatDuration(a.duration) : ''}</div>
       `;
       body.appendChild(btn);
     }
@@ -274,8 +286,12 @@ export function buildMapStyle(c = mapPalette()) {
 }
 
 // Rend une carte Orion-stylée dans un conteneur DOM. Renvoie l'instance MapLibre.
-export function renderMapInto(mapEl, activity) {
-  if (!activity || !window.maplibregl || !mapEl) return null;
+// E4.6 : MapLibre est chargé ici, à la demande (map-loader.js). Renvoie null si la carte n'a pas lieu d'être (conteneur retiré, `isStale()` vrai) ou si MapLibre est indisponible.
+export async function renderMapInto(mapEl, activity, isStale = () => false) {
+  if (!activity || !mapEl) return null;
+  try { await loadMapLibre(); }
+  catch { mapEl.textContent = 'Carte indisponible (hors ligne ?)'; mapEl.style.padding = '16px'; return null; }
+  if (!mapEl.isConnected || isStale()) return null;
   const map = new maplibregl.Map({
     container: mapEl,
     style: buildMapStyle(),
@@ -341,12 +357,12 @@ export function renderMapInto(mapEl, activity) {
   return map;
 }
 
-export function renderMap(activity) {
+export async function renderMap(activity) {
   const mapEl = document.getElementById('sport-map');
   if (State.map) { try { State.map.remove(); } catch {} State.map = null; }
   if (!mapEl || !activity?.points?.length) return;
-  if (State.map) { try { State.map.remove(); } catch {} State.map = null; }
-  State.map = renderMapInto(mapEl, activity);
+  const map = await renderMapInto(mapEl, activity);   // pendant le chargement l'écran a pu changer : renderMapInto renvoie alors null
+  if (map) State.map = map;
 }
 
 // Preview modale : montre la carte + métriques + XP attendu, demande confirmation.
@@ -381,19 +397,20 @@ export function showGpxPreview(parsed, type, splits, xp) {
         <button class="btn ghost" id="gpx-cancel">Annuler</button>
         <button class="btn-gpx" id="gpx-confirm">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
-          Importer · +${xp} XP
+          Importer
         </button>
       </div>
     `;
     overlay.appendChild(modal);
     document.body.appendChild(overlay);
 
-    let map;
-    setTimeout(() => {
-      map = renderMapInto(modal.querySelector('#gpx-preview-map'), { points: parsed.points });
+    let map, closed = false;
+    setTimeout(async () => {
+      map = await renderMapInto(modal.querySelector('#gpx-preview-map'), { points: parsed.points }, () => closed);
     }, 30);
 
     const close = (ok) => {
+      closed = true;
       if (map) map.remove();
       overlay.remove();
       resolve(ok);
@@ -405,6 +422,146 @@ export function showGpxPreview(parsed, type, splits, xp) {
   });
 }
 
+// ── E4.4 : plan de séances ──
+// Brouillons : State._planDrafts[lundi] = { monday, planned } (semaine suivante, et semaine en cours tant qu'elle est modifiable, D47) ; rien n'est écrit avant « Enregistrer le plan ».
+async function buildPlanCard(box) {
+  const catalog = State._sportCatalog || (State._sportCatalog = await getSportCatalog());
+  const todayMonday = todayKey(startOfWeek());
+  const mdl = await model.getModel();
+  const view = await weekPlansView(model.epochAt(mdl, todayMonday), todayMonday, null, State.activities);
+  const runsQ0 = State.quests.find(q => q.id === 'wq-runs');
+  if (view.current.source !== 'stored' && runsQ0) {             // semaine en cours sans plan enregistré : la course affichée = objectif appliqué aux notes
+    const g = await runsGoalFor(weekKey(), runsQ0), pc = { ...view.current.planned };
+    if (g > 0) pc.course = g; else delete pc.course;
+    view.current.planned = pc;
+  }
+  const cur = view.current, nxt = view.next;
+  // D47 : la semaine en cours est modifiable tant qu'aucun plan n'est enregistré pour elle et qu'aucune activité n'est saisie ; sinon lecture seule.
+  const drafts = State._planDrafts || (State._planDrafts = {});
+  const ensure = (wk, planned) => { if (drafts[wk]?.monday !== wk) drafts[wk] = { monday: wk, planned: { ...planned } }; return drafts[wk]; };
+  if (!cur.editable) delete drafts[cur.monday];
+  const dNext = ensure(nxt.monday, nxt.planned);
+  const dCur = cur.editable ? ensure(cur.monday, cur.planned) : null;
+  const done = {};
+  for (const a of State.activities) {
+    if (weekKey(new Date(a.date)) !== weekKey()) continue;
+    const sp = a.sport || 'course';
+    if (sp === 'course' && a.type === 'rando') continue;
+    done[sp] = (done[sp] || 0) + 1;
+  }
+  const lbl = (id) => escapeHtml(catalog.get(id)?.label?.fr || id);
+  const curRows = Object.entries(cur.planned).map(([id, n]) => `<div class="flex between text-sm"><span>${lbl(id)}</span><span class="dim">${done[id] || 0} / ${n}</span></div>`).join('') || '<div class="dim text-xs">Pas de plan annoncé.</div>';
+  const editor = (wk, draft, saveDisabled) => {
+    const rows = Object.entries(draft.planned).map(([id, n]) => `<div class="flex between" style="align-items:center; margin:4px 0;">
+      <span>${lbl(id)}</span>
+      <span class="flex gap-2" style="align-items:center;">
+        <button class="cnt-btn pl-step" data-w="${wk}" data-s="${id}" data-d="-1" aria-label="Moins de séances de ${lbl(id)}" ${n <= 1 ? 'disabled' : ''}>−</button>
+        <span class="cnt-val">${n}</span>
+        <button class="cnt-btn plus pl-step" data-w="${wk}" data-s="${id}" data-d="1" aria-label="Plus de séances de ${lbl(id)}" ${n >= MAX_PER_SPORT ? 'disabled' : ''}>+</button>
+        <button class="btn ghost sm pl-del" data-w="${wk}" data-s="${id}" aria-label="Retirer ${lbl(id)}">${iconHtml('close')}</button>
+      </span></div>`).join('');
+    const free = [...catalog.sports.values()].filter(x => !draft.planned[x.id]);
+    return `${rows}
+    <select class="input pl-add" data-w="${wk}" style="width:100%; margin-top:8px;"><option value="">+ Ajouter un sport</option>${free.map(x => `<option value="${x.id}">${escapeHtml(x.label.fr)}</option>`).join('')}</select>
+    <div class="dim text-xs mt-1 pl-err" data-w="${wk}" style="color:var(--danger);"></div>
+    <button class="btn-gpx pl-save mt-2" data-w="${wk}" ${saveDisabled || !Object.keys(draft.planned).length ? 'disabled' : ''}>Enregistrer le plan</button>`;
+  };
+  const sameNext = JSON.stringify(dNext.planned) === JSON.stringify(nxt.planned) && nxt.source === 'stored';
+  box.innerHTML = `
+    <div style="font-weight:600;" class="mb-1">Plan de séances</div>
+    ${dCur
+      ? `<div class="dim text-xs mb-1">Cette semaine (modifiable jusqu'au premier enregistrement ou à la première activité)</div>${editor(cur.monday, dCur, false)}`
+      : `<div class="dim text-xs mb-1">Cette semaine (verrouillé)</div>${curRows}`}
+    <div class="dim text-xs mb-1 mt-3">Semaine du ${formatDate(nxt.monday)}${nxt.source === 'stored' ? '' : ' (proposé : même plan que la semaine précédente)'}</div>
+    ${editor(nxt.monday, dNext, sameNext)}`;
+  const err = (wk, m) => { const n = box.querySelector(`.pl-err[data-w="${wk}"]`); if (n) n.textContent = m; };
+  const apply = (wk, r) => { if (!r.ok) { err(wk, r.reason === 'too-many-sports' ? 'Nombre maximum de sports atteint.' : r.reason === 'max' ? 'Maximum atteint.' : ''); return; } drafts[wk].planned = r.plan; buildPlanCard(box); };
+  box.querySelectorAll('.pl-step').forEach(b => b.addEventListener('click', () => apply(b.dataset.w, planStep(drafts[b.dataset.w].planned, b.dataset.s, Number(b.dataset.d)))));
+  box.querySelectorAll('.pl-del').forEach(b => b.addEventListener('click', () => apply(b.dataset.w, planRemove(drafts[b.dataset.w].planned, b.dataset.s))));
+  box.querySelectorAll('.pl-add').forEach(s => s.addEventListener('change', (e) => { if (e.target.value) apply(s.dataset.w, planAdd(drafts[s.dataset.w].planned, e.target.value, catalog)); }));
+  box.querySelectorAll('.pl-save').forEach(btn => btn.addEventListener('click', async (e) => {
+    const wk = btn.dataset.w;
+    e.target.disabled = true;
+    const r = await savePlanForWeek(catalog, wk, drafts[wk].planned, todayMonday);
+    if (!r.ok) { err(wk, r.reason === 'locked' ? 'Cette semaine est verrouillée.' : 'Plan non enregistré.'); e.target.disabled = false; if (r.reason === 'locked') buildPlanCard(box); return; }
+    showToast({ type: 'xp', title: 'Plan enregistré', text: `Semaine du ${formatDate(wk)}` }, 3000);
+    if (wk === todayMonday) { delete drafts[wk]; }   // la semaine en cours se verrouille : les notes lisent désormais ce plan
+    buildPlanCard(box);
+  }));
+}
+
+// ── E4.3 : séances d'un autre sport ──
+const seanceLabel = (id) => State._sportCatalog?.get(id)?.label?.fr || id;
+const seanceLine = (a) => (State._sportCatalog ? seanceSummary(State._sportCatalog, a) : '') || seanceLabel(a.sport);
+
+// Fenêtre « Séance » : choix du sport, puis champs de ses métriques (catalogue). `existing` = séance à modifier.
+async function openSeance(existing = null) {
+  const catalog = State._sportCatalog || (State._sportCatalog = await getSportCatalog());
+  const sports = seanceSports(catalog);
+  const overlay = el('div', { class: 'gpx-preview-overlay' });
+  const modal = el('div', { class: 'gpx-preview-modal' });
+  const today = todayKey(new Date());
+  const cur = existing?.sport || sports[0]?.id;
+  modal.innerHTML = `
+    <div class="gpx-preview-head">
+      <div class="gpx-preview-title"><span class="gpx-preview-icon">${iconHtml('bolt')}</span><span>${existing ? 'Modifier la séance' : 'Ajouter une séance'}</span></div>
+      <button class="gpx-preview-close" aria-label="Fermer">${iconHtml('close')}</button>
+    </div>
+    <div style="padding: 16px 18px; overflow-y: auto;">
+      <div class="dim text-xs mb-1">Date</div>
+      <input class="input se-date nt-time" type="date" value="${existing ? existing.date.slice(0, 10) : today}" max="${today}" style="width:100%;" />
+      <div class="dim text-xs mb-1 mt-3">Sport</div>
+      <select class="input se-sport" style="width:100%;">${sports.map(s => `<option value="${s.id}" ${s.id === cur ? 'selected' : ''}>${escapeHtml(s.label)}</option>`).join('')}</select>
+      <div class="se-fields"></div>
+      <div class="dim text-xs mt-1 se-err" style="color:var(--danger);"></div>
+    </div>
+    <div class="gpx-preview-actions">
+      <button class="btn ghost" id="se-cancel">Annuler</button>
+      <button class="btn-gpx" id="se-ok">${existing ? 'Enregistrer' : 'Ajouter'}</button>
+    </div>`;
+  overlay.appendChild(modal);
+  document.body.appendChild(overlay);
+  const close = () => overlay.remove();
+  const q = (c) => modal.querySelector(c);
+  const drawFields = () => {
+    const sport = q('.se-sport').value, keep = existing && existing.sport === sport ? existing.metrics || {} : {};
+    q('.se-fields').innerHTML = seanceFields(catalog, sport).map(f => `
+      <div class="dim text-xs mb-1 mt-3">${escapeHtml(f.label)} (${escapeHtml(f.unit)})</div>
+      <input class="input se-f" data-m="${f.id}" type="text" inputmode="${f.kind === 'decimal' ? 'decimal' : 'numeric'}" autocomplete="off" value="${keep[f.id] ?? ''}" style="width:100%;" />`).join('');
+  };
+  const read = () => ({ sport: q('.se-sport').value, date: q('.se-date').value, values: Object.fromEntries([...modal.querySelectorAll('.se-f')].map(i => [i.dataset.m, i.value])) });
+  q('.se-sport').addEventListener('change', () => { q('.se-err').textContent = ''; drawFields(); });
+  modal.addEventListener('input', () => { q('.se-err').textContent = ''; });
+  drawFields();
+  q('.gpx-preview-close').addEventListener('click', close);
+  q('#se-cancel').addEventListener('click', close);
+  overlay.addEventListener('click', (e) => { if (e.target === overlay) close(); });
+  q('#se-ok').addEventListener('click', async () => {
+    const v = read(), err = checkSeance(catalog, v, today);
+    if (err) { q('.se-err').textContent = err; return; }
+    q('#se-ok').disabled = true;
+    try {
+      const wk = weekKey(new Date(v.date + 'T12:00:00'));
+      let act;
+      await withWeekRecalc(wk, async () => {
+        act = existing ? await updateSeance(catalog, existing.id, v, today) : await saveSeance(buildSeance(catalog, v, today));
+        await recomputeSeanceRecords(await dbAllLive('activities'));   // E4.5 : records des séances (jamais ceux de la course) ; pas d'affichage ici
+      });
+      if (existing && weekKey(new Date(existing.date)) !== wk) await withWeekRecalc(weekKey(new Date(existing.date)), async () => {});
+      await recomputeAutoQuests();
+      await refreshCaracs();
+      await loadAll();
+      State.currentActivity = act;
+      close();
+      showToast({ type: 'xp', title: existing ? 'Séance mise à jour' : 'Séance enregistrée', text: seanceLine(act) }, 4000);
+      render();
+    } catch (e) {
+      showToast({ type: 'err', title: 'Erreur', text: e.message }, 4000);
+      q('#se-ok').disabled = false;
+    }
+  });
+}
+
 // Enregistre une sortie (GPX ou saisie à la main) : XP, records, quêtes, caractéristiques.
 // Passe par withWeekRecalc : si la sortie tombe dans une semaine déjà évaluée, quêtes, malus et bonus de cette semaine sont recalculés.
 async function commitActivity(activity, toastText) {
@@ -413,7 +570,7 @@ async function commitActivity(activity, toastText) {
     activity.xpAwarded = 0;
     activity.skillsAwarded = {};
     await dbPut('activities', activity);
-    showToast({ type: 'xp', title: 'Sortie archivée', text: 'Antérieure au 15 août : stockée mais non comptée.' }, 4000);
+    showToast({ type: 'xp', title: 'Sortie archivée', text: `Antérieure au ${thresholdLabel(ghostBefore())} : stockée mais non comptée.` }, 4000);
     await loadAll();
     render();
     return;
@@ -431,8 +588,8 @@ async function commitActivity(activity, toastText) {
 
   if (broken.length > 0) showPRCelebration(broken);
   else showToast({
-    type: result.leveledUp ? 'levelup' : 'xp',
-    title: result.leveledUp ? `Niveau ${result.toLevel} !` : `+${xp} XP`,
+    type: 'xp',
+    title: 'Sortie enregistrée',
     text: toastText
   }, 4000);
   render();
@@ -500,7 +657,7 @@ function openManualActivity() {
     const v = read();
     if (check(v)) { q('.ma-sum').textContent = ''; return; }
     const parsed = build(v);
-    q('.ma-sum').textContent = `${formatPace(parsed.avgPace)} · +${activityXp(parsed, v.cat).xp} XP`;
+    q('.ma-sum').textContent = formatPace(parsed.avgPace);
   };
   modal.querySelectorAll('input, select').forEach(i => i.addEventListener('input', () => { q('.ma-err').textContent = ''; preview(); }));
   q('.gpx-preview-close').addEventListener('click', close);
@@ -601,6 +758,7 @@ export async function recomputeAllRecords() {
     }
     if (best) await dbPut('records', best);
   }
+  await recomputeSeanceRecords(acts);   // E4.5 : dbClear a vidé le store, on remet aussi les records des séances
 }
 
 // Recalcule TOUT depuis zéro à partir de l'historique (workLogs + completions
@@ -742,18 +900,9 @@ export async function recomputeAllXp() {
 }
 
 export async function deleteActivity(activity) {
-  // Avant de retirer l'XP, anticipe la perte de niveau pour confirmer.
   const profile = State.profile;
-  const before = deriveLevel(profile.totalXp).level;
   const xpAwarded = activity.xpAwarded ?? 0;
   const skillsAwarded = activity.skillsAwarded ?? {};
-  const projectedXp = Math.max(0, profile.totalXp - xpAwarded);
-  const after = deriveLevel(projectedXp).level;
-  if (after < before) {
-    if (!confirm(`Supprimer cette sortie te fera perdre ${before - after} niveau${before - after > 1 ? 'x' : ''} (du ${before} au ${after}). Continuer ?`)) {
-      return false;
-    }
-  }
   await withWeekRecalc(weekKey(new Date(activity.date)), async () => {
     await dbDelete('activities', activity.id);
     if (xpAwarded > 0) await removeXp(xpAwarded, skillsAwarded);
@@ -768,6 +917,7 @@ export async function deleteActivity(activity) {
 // Édite le nom et la catégorie d'une sortie passée. Si la catégorie change,
 // l'XP est recalculé et le delta est appliqué (réversible).
 export async function editActivity(activity) {
+  if (activity.type === 'seance') return openSeance(activity);   // E4.3 : une séance se modifie par ses métriques
   const overlay = el('div', { class: 'gpx-preview-overlay' });
   const modal = el('div', { class: 'gpx-preview-modal' });
   // Liste des catégories de sport.
@@ -785,7 +935,7 @@ export async function editActivity(activity) {
       <select class="input" id="edit-cat" style="width:100%;">
         ${cats.map(c => `<option value="${c}" ${c === activity.type ? 'selected' : ''}>${SPORT_TYPES[c]?.label || c}</option>`).join('')}
       </select>
-      <p class="dim text-xs mt-3">Le nom de la sortie sera mis à jour automatiquement selon la catégorie. Si la catégorie change, l'XP est recalculé et la différence appliquée à ton niveau.</p>
+      <p class="dim text-xs mt-3">Le nom de la sortie sera mis à jour automatiquement selon la catégorie. Les notes sont recalculées avec la nouvelle catégorie.</p>
     </div>
     <div class="gpx-preview-actions">
       <button class="btn ghost" id="edit-cancel">Annuler</button>

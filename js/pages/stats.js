@@ -1,30 +1,35 @@
 // Page Statistiques
 import { todayKey, weekKey, weekDateKeys } from '../core/dates.js';
 import { JOIN_DATE } from '../core/join.js';
+import { statsFloor } from '../core/thresholds.js';
 import { dayInfo, weekMode } from '../core/calendar.js';
 
 import { State } from '../core/state.js';
 import { sportOn } from '../features/prefs.js';
+import { isSeanceActivity } from '../features/schedule.js';
 
 import { formatDuration } from '../features/gpx.js';
 
-import { RECORD_TYPES, activityVO2maxPoints, formatRecordValue, getRollingRecords } from '../features/records.js';
+import { RECORD_TYPES, activityVO2maxPoints, formatRecordValue, getRollingRecords, seanceRecordRows } from '../features/records.js';
+import { getSportCatalog } from '../features/sports.js';
 
 import { SUBJECTS, formatMinutes } from '../features/work.js';
 
-import { el } from '../ui/helpers.js';
+import { el, escapeHtml } from '../ui/helpers.js';
 
-import { iconHtml, subjColor } from '../ui/icons.js';
+import { COLORS, iconHtml, subjColor } from '../ui/icons.js';
+import { subjectChartRows, workEntryMeta } from '../features/todo-subjects.js';
 import { render } from '../ui/router.js';
 
 
-// Début de la période affichée dans les stats : arrivée dans l'app (ou première saisie si plus ancienne), jamais avant le 15 août.
-export const STATS_FLOOR = '2026-08-15';
+// Début de la période affichée dans les stats : arrivée dans l'app (ou première saisie si plus ancienne), jamais avant le plancher des seuils (meta.thresholds).
+// E5.2 : le plancher vient des données (core/thresholds.js › statsFloor, meta.thresholds ; défaut = 15 août 2026).
 export function statsStartKey(logs) {
   const first = logs.filter(l => (l.totalMinutes || 0) > 0).map(l => l.date).sort()[0];
-  let start = JOIN_DATE || STATS_FLOOR;
+  const floor = statsFloor();
+  let start = JOIN_DATE || floor;
   if (first && first < start) start = first;
-  return start < STATS_FLOOR ? STATS_FLOOR : start;
+  return start < floor ? floor : start;
 }
 const tn = (c) => window.DUPalette ? window.DUPalette.tint(c) : c;
 const longDate = (k) => new Date(k + 'T12:00:00').toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' });
@@ -39,7 +44,8 @@ export function renderStats(root) {
   const page = el('div', { class: 'page' });
   page.appendChild(el('div', { class: 'page-title' }, [el('h1', {}, 'Stats')]));
 
-  const acts = State.activities;
+  const acts = State.activities.filter(a => !isSeanceActivity(a));   // E4.4 : « sorties », km, D+, durée et records = sorties (course, rando) ; les séances d'autres sports sont comptées à part
+  const seances = State.activities.filter(isSeanceActivity);
   const logs = State.workLogs;
 
   // Travail
@@ -107,6 +113,7 @@ export function renderStats(root) {
       <div><div class="t-val grad-text">${Math.round(totalDplus)}</div><div class="t-lbl">m de D+</div></div>
       <div><div class="t-val grad-text">${totalDur > 0 ? formatDuration(totalDur) : '0 h'}</div><div class="t-lbl">temps en sport</div></div>
       <div><div class="t-val grad-text">${acts.length}</div><div class="t-lbl">sorties</div></div>
+      ${seances.length ? `<div><div class="t-val grad-text">${seances.length}</div><div class="t-lbl">séances</div></div>` : ''}
     </div>
   `}));
 
@@ -143,6 +150,22 @@ export function renderStats(root) {
     `;
   }
   page.appendChild(el('div', { class: 'card mb-3', html: recsHtml }));
+
+  // E4.5 / D50 : records par sport (séances d'un autre sport), mêmes lignes et mêmes classes que « Records sportifs » ; absent tant qu'aucune séance n'a de record.
+  const sportRecs = el('div', { class: 'sport-recs' });
+  page.appendChild(sportRecs);
+  getSportCatalog().then(cat => {
+    const groups = seanceRecordRows(State.records, cat);
+    if (!groups.length) return;
+    sportRecs.innerHTML = `<h3 class="sub-h mt-4 mb-2">${iconHtml('trophy')} Records par sport</h3>` + groups.map(g => `
+      <div class="card mb-3">
+        <div class="dim text-xs mb-1" style="font-weight:600; text-transform:uppercase; letter-spacing:.04em;">${escapeHtml(g.label)}</div>
+        ${g.rows.map(r => `<div class="rec-row">
+          <div class="rec-left"><span class="rec-icon">${iconHtml(r.metric === 'duree' ? 'stopwatch' : r.metric === 'denivele' ? 'mountain' : r.metric === 'distance' ? 'sunrise' : 'trophy')}</span><span class="rec-label">${escapeHtml(r.label)}</span></div>
+          <div class="rec-value">${escapeHtml(r.text)}</div>
+        </div>`).join('')}
+      </div>`).join('');
+  }).catch(err => console.error('Records par sport', err));
   }
 
   root.appendChild(page);
@@ -269,7 +292,7 @@ export function renderVO2maxChart(acts) {
   });
 }
 
-// Heatmap en blocs par mois, glissable, depuis l'arrivée dans l'app (au plus tôt le 15 août) : rien avant cette date.
+// Heatmap en blocs par mois, glissable, depuis l'arrivée dans l'app (jamais avant le plancher des seuils) : rien avant cette date.
 // Grosses cases pour le doigt ; une ligne « total » par semaine ; le détail (jour / semaine / mois, avec les matières)
 // s'affiche dans un panneau fixe SOUS la grille, qui ne cache jamais les cases.
 export function renderWorkHeatmap(logs) {
@@ -364,7 +387,7 @@ export function renderWorkHeatmap(logs) {
   const show = (id) => {
     const d = detailOf[id]; if (!d) return;
     const rows = Object.entries(d.sum.by).filter(([, m]) => m > 0).sort((a, b) => b[1] - a[1]).map(([k, m]) => {
-      const meta = SUBJECTS[k];
+      const meta = workEntryMeta(k, SUBJECTS);   // E6.4b-3c : libellé de l'époque pour une formation choisie ; MP* : SUBJECTS[k] ou la clé
       return `<div class="popover-subject"><span>${iconHtml(meta?.icon || 'book')} ${meta?.label || k}</span><span class="mono">${formatMinutes(m)}</span></div>`;
     }).join('');
     panel.innerHTML = `<div class="hm2-d-head"><div><div class="popover-head">${d.title}</div>${d.sub ? `<div class="hm2-d-sub">${d.sub}</div>` : ''}</div>
@@ -382,7 +405,7 @@ export function renderSubjectsDonut(logs) {
   const ctx = document.getElementById('chart-work-subjects');
   if (!ctx) return;
   const today = new Date(); today.setHours(0,0,0,0);
-  const cutoffK = statsStartKey(logs);   // depuis l'arrivée dans l'app (au plus tôt le 15 août)
+  const cutoffK = statsStartKey(logs);   // depuis l'arrivée dans l'app (jamais avant le plancher des seuils)
   const totals = {};
   for (const l of logs) {
     if (l.date < cutoffK) continue;
@@ -403,15 +426,16 @@ export function renderSubjectsDonut(logs) {
     francais: subjColor('francais'),
     autre: '#7d7664'
   };
+  const rows = subjectChartRows(totals, SUBJECTS, palette, [COLORS.target, COLORS.lotus, COLORS.pickaxe, COLORS.building]);   // E6.4b-3c
   const totalH = entries.reduce((s, [_, m]) => s + m, 0) / 60;
   State.charts.subjects = new Chart(ctx, {
     type: 'doughnut',
     data: {
-      labels: entries.map(([s]) => SUBJECTS[s]?.label || s),
+      labels: rows.map(r => r.label),
       datasets: [{
         data: entries.map(([_, m]) => Math.round(m / 60 * 10) / 10),
-        backgroundColor: entries.map(([s]) => palette[s] || '#999'),
-        hoverBackgroundColor: entries.map(([s]) => palette[s] || '#999'),   // la couleur ne s'éclaircit plus au toucher
+        backgroundColor: rows.map(r => r.color),
+        hoverBackgroundColor: rows.map(r => r.color),   // la couleur ne s'éclaircit plus au toucher
         borderColor: CHART_COLORS.bg,
         borderWidth: 3,
         hoverOffset: 10,

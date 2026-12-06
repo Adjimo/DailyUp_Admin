@@ -1,7 +1,8 @@
 // Onglet « To-do » : cycles (matières à éléments pondérés) et éléments récurrents (jours + fréquence).
 // Tout s'enregistre à chaque modification ; les changements comptent à partir de la semaine suivante.
 import { DAY_LABELS } from '../features/planning.js';
-import { loadCycle, purgeDisabledTodo, saveCycle, TODO_SUBJECTS } from '../features/todo.js';
+import { loadCycle, purgeDisabledTodo, saveCycle } from '../features/todo.js';
+import { todoWorkSubjects } from '../features/todo-subjects.js';
 import { resetCycle } from '../features/todo-cycle.js';
 import { loadRecur, newRecurId, saveRecur, weekParity } from '../features/todo-recur.js';
 import { todayKey } from '../core/dates.js';
@@ -119,7 +120,7 @@ export async function renderTodoSettings(root) {
       b.appendChild(el('div', { class: 'td-pick' }, ['A', 'B'].map(ph => el('button', { type: 'button', class: 'pl-seg' + (r.phase === ph ? ' active' : ''), onclick: async () => { r.phase = ph; await saveR(); keepScroll(draw); } }, `Semaine ${ph}`))));
     }
     b.appendChild(el('div', { class: 'ts-sub' }, 'Matière'));
-    b.appendChild(el('div', { class: 'td-pick' }, TODO_SUBJECTS.map(s => el('button', { type: 'button', class: 'pl-seg' + (r.subj === s.id ? ' active' : ''), onclick: async () => { r.subj = s.id; await saveR(); keepScroll(draw); } }, s.label))));
+    b.appendChild(el('div', { class: 'td-pick' }, todoWorkSubjects().map(s => el('button', { type: 'button', class: 'pl-seg' + (r.subj === s.id ? ' active' : ''), onclick: async () => { r.subj = s.id; await saveR(); keepScroll(draw); } }, s.label))));
     b.appendChild(el('div', { class: 'cy-line' }, [
       el('span', { class: 'cy-lab' }, 'Reporter si non fait'),
       toggle(!r.noCarry, async (v) => { r.noCarry = !v; await saveR(); keepScroll(draw); }, 'Reporter')
@@ -130,7 +131,7 @@ export async function renderTodoSettings(root) {
   }
 
   function drawRecur() {   // même boîte que les cycles : en-tête de matière (icône, titre, nombre d'éléments) puis contenu
-    for (const sj of TODO_SUBJECTS) {
+    for (const sj of todoWorkSubjects()) {
       const mine = recur.items.map((r, i) => [r, i]).filter(([r]) => r.subj === sj.id);
       const key = 'rs:' + sj.id, isOpen = open.has(key);
       const card = el('div', { class: 'ts-card' + (mine.length && mine.every(([r]) => !r.enabled) ? ' off' : '') });

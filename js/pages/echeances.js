@@ -29,7 +29,7 @@ function lockScroll() {
   });
   lockObs.observe(document.body, { childList: true });
 }
-function modal(title, body, onClose) {
+export function modal(title, body, onClose) {
   let closed = false;
   const close = () => { if (closed) return; closed = true; window.removeEventListener('popstate', close); overlay.remove(); onClose?.(); };
   const overlay = el('div', { class: 'gpx-preview-overlay ech-overlay', onclick: (e) => { if (e.target === overlay) close(); } }, [el('div', { class: 'gpx-preview-modal' }, [

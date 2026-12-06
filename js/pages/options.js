@@ -8,6 +8,7 @@ import { hoursEditor } from './hours-editor.js';
 import { loadAll } from '../features/seed.js';
 import { DEFAULT_HOURS, loadPrefs, prefsNow, savePrefs } from '../features/prefs.js';
 import { startOnboarding } from './onboarding.js';
+import { renderMyFormation } from './my-formation.js';
 import { recomputeCaracs } from '../features/caracs.js';
 import { APP_VERSION, IS_ADMIN } from '../core/state.js';
 
@@ -62,9 +63,9 @@ export function renderOptions(root) {
     );
   });
   // Ordre fixe : conteneurs créés d'avance, remplis ensuite (un bloc en erreur ne bloque jamais les autres).
-  const holders = ['hours', 'goals', 'profile'].map(() => el('div', {}));
-  const [hoursHolder, goalsHolder, profileHolder] = holders;
-  page.append(goalsHolder, hoursHolder, profileHolder);
+  const holders = ['hours', 'goals', 'profile', 'formation'].map(() => el('div', {}));
+  const [hoursHolder, goalsHolder, profileHolder, formationHolder] = holders;
+  page.append(goalsHolder, formationHolder, hoursHolder, profileHolder);
 
   const hoursFold = el('details', { class: 'card mb-3 cs-fold opt-fold' }, [el('summary', { class: 'cs-fold-head', html: iconHtml('moon') + '<span>Horaires</span>' })]);
   hoursHolder.appendChild(hoursFold);
@@ -82,6 +83,7 @@ export function renderOptions(root) {
     ]));
   }).catch(() => {});
   renderCaracsSettings(goalsHolder).catch(() => {});   // dépliant Objectifs
+  try { renderMyFormation(formationHolder); } catch (e) { /* vue indisponible : le reste des Options reste utilisable */ }   // dépliant Ma formation (lecture seule, E6.5b-1)
   try { renderProfileSections(profileHolder); } catch (e) { /* rappels / sauvegarde indisponibles */ }   // dépliants Rappels et Sauvegarde
 
   // Tutoriel : carte toujours visible, juste sous les dépliants, avec son logo.

@@ -4,12 +4,27 @@ import { dbAll } from '../core/db.js';
 import { State } from '../core/state.js';
 import { storageStatus, daysSince } from '../features/storage.js';
 import { downloadAutoBackup, exportData, onImportFile, renderRemindersCard } from '../features/backup.js';
+import { dismissMigrationNotice, loadMigrationNotice } from '../features/migration-notice.js';
 import { el, onAction } from '../ui/helpers.js';
 import { iconHtml } from '../ui/icons.js';
 
 // Sections du profil (compétences, bilan, rappels, sauvegarde), affichées en bas de l'Accueil.
 export function renderProfileSections(page) {
   const p = State.profile;
+
+  // Message après migration (abandonnée : exporter ; réussie : télécharger la copie d'avant). Lecture seule à l'affichage.
+  const noticeBox = el('div');
+  page.appendChild(noticeBox);
+  loadMigrationNotice().then((n) => {
+    if (!n) return;
+    const card = el('div', { class: 'card mb-3' });
+    card.innerHTML = `<div><strong>${n.title}</strong></div><div class="dim text-xs mt-2">${n.text}</div>
+      <div class="save-actions mt-3"><button class="btn-gpx" id="notice-action"><span>${n.actionLabel}</span></button>${n.kind === 'migrated' ? '<button class="btn ghost" id="notice-hide">Masquer</button>' : ''}</div>`;
+    onAction(card.querySelector('#notice-action'), () => (n.action === 'export' ? exportData() : downloadAutoBackup(n.backupKey)));
+    const hide = card.querySelector('#notice-hide');
+    if (hide) onAction(hide, async () => { await dismissMigrationNotice(); noticeBox.remove(); });
+    noticeBox.appendChild(card);
+  }).catch(() => {});
 
   // Rappels
   const fold = (icon, title) => {
@@ -50,15 +65,17 @@ export function renderProfileSections(page) {
     // Affiche la dernière sauvegarde auto.
     const infoEl = saveCard.querySelector('#auto-backup-info');
     const backups = await dbAll('backups');
-    backups.sort((a, b) => b.date.localeCompare(a.date));
+    const isPre = (b) => b.date.startsWith('pre-v4-');                   // instantané avant migration : listé, mais jamais « dernière sauvegarde »
+    const labelOf = (b) => isPre(b) ? `Avant v4 (${formatDate(b.date.slice(7))})` : formatDate(b.date);
+    backups.sort((a, b) => (isPre(a) - isPre(b)) || b.date.localeCompare(a.date));
     if (backups.length === 0) {
       infoEl.textContent = 'Aucune sauvegarde auto pour l\'instant.';
     } else {
       const last = backups[0];
       const sizeKb = Math.round(last.size / 1024);
-      const items = backups.map(b => `<button class="auto-backup-item" data-date="${b.date}">${formatDate(b.date)}</button>`).join('');
+      const items = backups.map(b => `<button class="auto-backup-item" data-date="${b.date}">${labelOf(b)}</button>`).join('');
       infoEl.innerHTML = `
-        Dernière sauvegarde auto : <strong>${formatDate(last.date)}</strong> · ${sizeKb} Ko<br>
+        Dernière sauvegarde auto : <strong>${labelOf(last)}</strong> · ${sizeKb} Ko<br>
         <div class="mt-2">Télécharger une sauvegarde :</div><div class="auto-backup-list">${items}</div>
       `;
       infoEl.querySelectorAll('.auto-backup-item').forEach(btn => {

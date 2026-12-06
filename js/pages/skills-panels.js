@@ -21,7 +21,7 @@ const clampPct = (x) => Math.max(0, Math.min(100, x));
 function shortValue(info) {
   if (!info) return '';
   if (info.excused) return 'justifiée';
-  if (info.rest) return info.value ? `Repos · ${formatMinutes(info.value)} (bonus)` : 'Repos · pas d’objectif';
+  if (info.rest) return info.value ? `Repos · ${formatMinutes(info.value)} en plus` : 'Repos · pas d’objectif';
   if (info.kind === 'minutes') return `${formatMinutes(info.value || 0)} / ${formatHours((info.goal || 0) / 60)}`;
   if (info.kind === 'pct') return `${Math.round((info.value || 0) * 100)} %`;
   return info.goal > 0 ? `${info.value ?? 0} / ${info.goal}` : '';

@@ -6,7 +6,6 @@ import { formatDuration } from '../features/planning.js';
 import { weekGoalsFor } from '../features/work-goals.js';
 import { State } from '../core/state.js';
 import { dbPut } from '../core/db.js';
-import { MAX_LEVEL, deriveLevel } from '../core/xp.js';
 import { computeYearProgress } from '../features/exams.js';
 import { loadAll } from '../features/seed.js';
 import { el, escapeHtml, progressBar } from '../ui/helpers.js';
@@ -29,7 +28,6 @@ export function greeting() {
 export function renderHome(root) {
   const p = State.profile;
   if (!p) return;
-  const li = deriveLevel(p.totalXp);
 
   const futureExams = State.exams
     .filter(e => e.enabled !== false)
@@ -55,7 +53,7 @@ export function renderHome(root) {
     el('div', { class: 'flex gap-2' }, [editBtn, el('button', { class: 'btn ghost sm', 'aria-label': 'Options', onclick: () => navigate('options'), html: iconHtml('gear') })])
   ]));
 
-  // Blocs du haut : niveau (gamification) et prochaine échéance, chacun désactivable dans les Options.
+  // Bloc du haut : prochaine échéance (désactivable dans les Options). v4 : plus de niveau ni d'XP.
   // Un seul bloc = pleine largeur ; aucun = rien (pas de trou). La toile (caractéristiques) suit la gamification.
   const gam = gamifyOn();
   const card = (cls, label, right, big, pct, sub1, sub2) => el('div', { class: `card hm-card ${cls}`, html: `
@@ -64,10 +62,6 @@ export function renderHome(root) {
     <div class="hm-meter">${progressBar(pct, 8)}</div>
     <div class="hm-subs"><div class="hm-sub">${sub1}</div><div class="hm-sub mute">${sub2}</div></div>` });
   const blocks = [];
-  if (gam) blocks.push(card('hm-level', 'Niveau', `${p.totalXp} XP`,
-    `<span style="color:var(--accent)">${li.level}</span><span class="hm-of"> / ${MAX_LEVEL}</span>`, li.progress,
-    li.max ? 'Niveau maximum atteint' : `${li.xpInLevel} / ${li.xpToNext} XP`,
-    li.max ? '&nbsp;' : `Niv. ${li.level + 1} dans ${li.xpToNext - li.xpInLevel} XP`));
   if (nextExam && deadlineOn()) {
     const yearPct = Math.round(computeYearProgress(nextExam.date) * 100);
     const urg = nextExam.days < 30 ? 'var(--danger)' : nextExam.days < 90 ? 'var(--accent-warm)' : nextExam.days < 180 ? 'var(--amber)' : 'var(--gold)';
@@ -134,7 +128,7 @@ function paintWeekWork(card, { worked, goal, rest }) {
       <div class="hn-info"><span class="hn-val">${val}</span><span class="hn-sub">${side}</span></div>
     </div></div>`;
   if (rest || goal <= 0) {
-    card.innerHTML = head('Repos') + part(0, worked ? formatDuration(worked) : '', worked ? 'en bonus' : '', true);
+    card.innerHTML = head('Repos') + part(0, worked ? formatDuration(worked) : '', worked ? 'en plus' : '', true);
     return;
   }
   const pct = Math.round(worked / goal * 100);
