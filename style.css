@@ -988,7 +988,7 @@ img[src*="icons/ui/"] {
 }
 .subjects-grid {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));   /* E6.7b : une colonne ne s'élargit plus à cause d'un long libellé */
   gap: 8px;
 }
 .sub {
@@ -1364,7 +1364,7 @@ input[type=range]:focus { outline: none; }
 .pl-form { padding: 14px 16px 18px; display: flex; flex-direction: column; gap: 10px; overflow-y: auto; }
 .pl-field { display: flex; flex-direction: column; gap: 4px; font-size: 0.75rem; color: var(--text-mute); flex: 1; }
 .pl-field input, .pl-field select { padding: 10px 12px; background: var(--bg-2); border: 1px solid var(--border-strong); border-radius: var(--r-sm); color: var(--text); font-size: 0.95rem; }
-.pl-field input.pl-bad { border-color: var(--danger); }
+.pl-field input.pl-bad, .pl-field select.pl-bad { border-color: var(--danger); }
 .pl-row2 { display: flex; gap: 10px; }
 .pl-hint { font-size: 0.75rem; color: var(--text-mute); }
 .pl-scope { display: flex; gap: 6px; }
@@ -1815,6 +1815,7 @@ input[type="checkbox"]:checked { background-color: var(--accent); border-color: 
 
 /* v4.49 : onglet masqué quand le sport est désactivé */
 .tab[hidden]{display:none}
+.btn[hidden]{display:none}   /* E6.7 : le bouton « Changer de formation » disparaît quand son panneau s'ouvre */
 
 /* v4.50 : gamification désactivée = pas de note ni de pourcentage chiffré, barres seules */
 .no-note .hn-note, .no-note .hn-pct, .no-note .cat-chip { display: none; }
@@ -1880,12 +1881,15 @@ input[type="checkbox"]:checked { background-color: var(--accent); border-color: 
 /* v4.62 : matières de la case Travail sur toute la largeur (marges gauche et droite égales) */
 .block.work { flex-wrap: wrap; }
 .block.work > .subjects-grid { flex: 1 1 100%; min-width: 0; }
-.sub-label { white-space: nowrap; display: flex; align-items: center; gap: 6px; }
+.sub-label { min-width: 0; overflow-wrap: break-word; hyphens: auto; display: flex; align-items: center; gap: 6px; }   /* E6.7b : un libellé long passe à la ligne au lieu d'être coupé (les courts restent sur une ligne) */
 .sub-label .ico, .sub-label svg { flex: none; width: 15px; height: 15px; }
 
 /* v4.62 : la grille des matières occupe toute la largeur de la case Travail (marges gauche et droite égales) */
 .block.work { flex-wrap: wrap; }
 .block.work .subjects-grid { flex: 1 1 100%; min-width: 0; }
+
+.subjects-grid .sub-input { width: 40px; flex: none; }   /* E6.7b : plus de place pour le libellé (les comptes tiennent en 40 px) */
+.subjects-grid .sub { padding: 6px 8px; gap: 6px; }
 
 /* ── v5 · Couleurs du planning (sélecteur) ── */
 .pl-color-row { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; background: var(--bg-2); border: 1px solid var(--border); border-radius: var(--r-md); }
@@ -2221,3 +2225,38 @@ html.scroll-lock, body.scroll-lock { overflow: hidden; overscroll-behavior: none
 /* Nouveautés : fenêtre verrouillée (pas de tirer-pour-rafraîchir, pas de défilement de la page dessous) */
 .wn-overlay, .wn-overlay .gpx-preview-modal { overscroll-behavior: none; touch-action: none; }
 .wn-overlay .wn-scroll { overscroll-behavior: contain; touch-action: pan-y; }
+/* E5.6d : écran « Emploi du temps » (lecture seule) */
+.tt-list .tt-day { margin: 14px 0 6px; font-size: 0.85rem; font-weight: 600; color: var(--gold); }
+.tt-list .tt-day:first-child { margin-top: 0; }
+.tt-list .pl-field select { width: 100%; }
+.pl-tt-btn { margin-top: 8px; }
+.tt-msg { margin: 8px 0; text-align: left; }
+.tt-msg.tt-ok { color: var(--gold); border: 1px solid var(--accent); }
+.tt-msg.tt-err { color: var(--danger); border: 1px solid var(--danger); }
+.tt-form .pl-field select { width: 100%; }
+.tt-form .btn { margin-top: 8px; }
+.tt-list .pl-card { align-items: center; }
+.tt-list .tt-edit { margin: 0 0 0 8px; padding: 8px 10px; font-size: 0.8rem; flex: none; }
+.tt-form .pl-row2 .pl-field { min-width: 0; }
+.tt-form .pl-field input, .tt-form .pl-field select { width: 100%; min-width: 0; box-sizing: border-box; }
+.cal-zone { text-align: left; width: 100%; }
+.cal-zone .pl-body { text-align: left; }
+.cal-zone:disabled { opacity: .5; cursor: default; }   /* D105 : lecture seule = visiblement désactivé */
+.cal-vac .pl-body { display: flex; flex-direction: column; gap: 6px; }
+.cal-custom input { max-width: 100%; box-sizing: border-box; }
+.fm-search input[type=search], .fm-search select { max-width: 100%; box-sizing: border-box; width: 100%; }
+.fm-item { text-align: left; width: 100%; }
+.fm-item .pl-body, .fm-preview .pl-body { text-align: left; }
+.ob-sprow { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 0; }
+.ob-sp, .ob-pick { text-align: left; min-height: 44px; }
+.ob-sp.on, .ob-pick.on { font-weight: 600; }
+.ob-step { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
+.ob-formation, .ob-sport { text-align: left; }
+
+/* E6.4 (b) — tutoriel d'un profil NEUF : les pages longues (liste de sports, spécialités, aperçu) défilent ; la recherche de formation passe devant le tutoriel. Un profil existant ne reçoit PAS la classe .ob-new. */
+.ob-overlay.ob-new { justify-content: flex-start; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
+.ob-overlay.ob-new > .ob-card { margin-block: auto; }
+.ob-overlay.ob-new > .ob-dots, .ob-overlay.ob-new > .ob-back { flex: none; }
+body.ob-open .ech-overlay { z-index: 10000; }
+.ob-apercu { text-align: left; margin-top: 12px; }
+.ob-card .ob-formation, .ob-card .ob-sport { margin-top: 12px; }
