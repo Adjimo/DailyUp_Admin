@@ -2260,3 +2260,100 @@ html.scroll-lock, body.scroll-lock { overflow: hidden; overscroll-behavior: none
 body.ob-open .ech-overlay { z-index: 10000; }
 .ob-apercu { text-align: left; margin-top: 12px; }
 .ob-card .ob-formation, .ob-card .ob-sport { margin-top: 12px; }
+
+/* ── E7 · R8 : retour visuel à l'appui sur tout ce qui se touche (petit enfoncement ; coupé si l'utilisateur réduit les animations) ── */
+button, .btn, [role="button"], summary, .tab, .sub, .opt-row { transition: transform .12s ease, filter .12s ease; -webkit-tap-highlight-color: transparent; }
+button:active:not(:disabled), .btn:active:not(.disabled), [role="button"]:active, summary:active, .tab:active, .sub:active { transform: scale(.96); filter: brightness(1.18); }
+@media (prefers-reduced-motion: reduce) { button, .btn, [role="button"], summary, .tab, .sub, .opt-row { transition: none; } button:active, .btn:active, [role="button"]:active, summary:active, .tab:active, .sub:active { transform: none; } }
+
+/* ── E7 · L1 (R2, R5, R6, R7, R9) : Formation, Aperçu, Sport du tutoriel et carte Échéance de l'Accueil ── */
+/* Gros boutons : même taille, même arrondi partout dans le tutoriel et dans la fenêtre de recherche de formation. */
+.ob-card .btn:not(.sm), .ob-actions .btn:not(.sm), .fm-search .btn.full, .ech-overlay .fm-preview ~ .btn.full { min-height: 52px; font-size: 1rem; border-radius: var(--r-lg); }
+.ob-card .btn.full, .fm-search .btn.full { width: 100%; }
+.ob-back { min-height: 44px; padding: 10px 26px; font-size: .95rem; border-radius: var(--r-lg); }
+.ob-formation, .ob-sport { display: flex; flex-direction: column; gap: 12px; }
+.ob-formation .ob-big-btn { margin: 0; }
+.ob-chosen { border-left-width: 4px; opacity: .85; }
+.ob-chosen.on { opacity: 1; }
+.ob-chosen .pl-title { font-size: 1.05rem; }
+.ob-formation h3.tt-day { margin: 8px 0 0; text-align: left; }
+/* Cartes à cocher (spécialités, sports) : la case vide montre que la carte se touche ; choisie = accent + coche. */
+.ob-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.ob-tile { position: relative; display: flex; flex-direction: column; justify-content: space-between; gap: 8px; min-height: 64px; padding: 0; text-align: left; background: var(--bg-2); border: 1.5px solid var(--border-strong); border-radius: var(--r-md); color: var(--text); font: inherit; }
+button.ob-tile { flex-direction: row; align-items: center; justify-content: space-between; gap: 8px; padding: 12px 12px 12px 14px; cursor: pointer; }
+.ob-tile.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, var(--bg-2)); }
+.ob-tile-main { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-height: 56px; padding: 12px 12px 12px 14px; background: transparent; border: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.ob-tile-label { font-weight: 600; font-size: .95rem; line-height: 1.2; }
+.ob-check { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 7px; border: 2px solid var(--border-strong); font-size: .85rem; font-weight: 800; line-height: 1; color: var(--bg-0, #151515); }
+.ob-tile.on .ob-check, .ob-yn.on .ob-check { background: var(--accent); border-color: var(--accent); }
+.ob-tile .ob-step { display: flex; align-items: center; justify-content: space-between; gap: 4px; padding: 0 8px 10px; font-size: .85rem; white-space: nowrap; }
+.ob-round { flex: none; width: 36px; height: 36px; border-radius: 50%; background: var(--bg-3); border: 1px solid var(--border-strong); color: var(--text); font-size: 1.2rem; font-weight: 700; line-height: 1; padding: 0; }
+.ob-round:disabled { opacity: .4; }
+/* Oui / Non : deux grandes cartes côte à côte */
+.ob-yn-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.ob-yn { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 60px; background: var(--bg-2); border: 1.5px solid var(--border-strong); border-radius: var(--r-md); color: var(--text); font: inherit; font-weight: 700; font-size: 1.05rem; cursor: pointer; }
+.ob-yn.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, var(--bg-2)); }
+.ob-total { font-size: .85rem; color: var(--text-mute); text-align: center; min-height: 1.3em; }
+/* Fiche de formation : gros titres seulement (compétences, puces de sous-compétences) */
+.fm-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.fm-chip { display: inline-block; padding: 4px 10px; border-radius: 999px; background: var(--bg-3); border: 1px solid var(--border); color: var(--text-dim, var(--text)); font-size: .8rem; line-height: 1.3; }
+.fm-chip-est { align-self: flex-start; width: fit-content; margin-top: 6px; font-size: .72rem; color: var(--text-mute); border-style: dashed; background: transparent; }
+.fm-preview .fm-comp .pl-title { font-size: 1rem; }
+.ob-apercu .fm-preview { gap: 10px; }
+.ob-apercu .pl-hint { text-align: center; }
+
+/* Accueil (R9) : la carte Échéance seule ne remplit plus tout l'écran ; chiffre et barre plus petits */
+.home-fit .home-top.no-gam { flex: 0 0 auto; max-height: none; }
+.home-top.no-gam .hm-card, .home-top .hm-card.full { padding: 12px 14px; gap: 6px; }
+.home-top .hm-card.full .hm-big { font-size: 1.9rem; }
+.home-top .hm-card.full .hm-subs { min-height: 0; flex-direction: row; justify-content: space-between; align-items: baseline; gap: 8px; }
+.home-top .hm-card.hm-empty { min-height: 0; padding: 12px 14px; }
+
+/* E7 L1 (R8) : cercle de retour à l'appui (posé sur <body> par ui/tap-feedback.js ; ne bloque jamais les touches) */
+.tap-ripple { position: fixed; z-index: 9999; width: 16px; height: 16px; margin: -8px 0 0 -8px; border-radius: 50%; background: color-mix(in srgb, var(--accent) 55%, transparent); pointer-events: none; animation: tap-ripple .45s ease-out forwards; }
+@keyframes tap-ripple { from { transform: scale(.4); opacity: .9; } to { transform: scale(3.2); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .tap-ripple { display: none; } }
+
+/* ── L2 · Saisies dans le style de l'app : panneau du bas, bouton de choix, confirmation ── */
+.ap-sheet-overlay { position: fixed; inset: 0; z-index: 10100; display: flex; align-items: flex-end; justify-content: center; background: rgba(10,10,9,.72); backdrop-filter: blur(4px); animation: fade-in .18s ease; overscroll-behavior: none; touch-action: none; }
+.ap-sheet-overlay.ap-out { opacity: 0; transition: opacity .16s ease; }
+.ap-sheet-overlay.ap-out .ap-sheet { transform: translateY(24px); transition: transform .16s ease; }
+.ap-sheet { width: 100%; max-width: 520px; max-height: min(78vh, 640px); display: flex; flex-direction: column; background: var(--bg-1); border: 1px solid var(--border-strong); border-bottom: 0; border-radius: var(--r-lg) var(--r-lg) 0 0; box-shadow: 0 -18px 50px rgba(0,0,0,.6); padding-bottom: env(safe-area-inset-bottom); overflow: hidden; animation: ap-rise .26s cubic-bezier(.2,.8,.2,1); }
+@keyframes ap-rise { from { transform: translateY(40px); opacity: .4; } to { transform: translateY(0); opacity: 1; } }
+.ap-sheet-grip { width: 38px; height: 4px; border-radius: 2px; background: var(--border-strong); margin: 8px auto 0; flex: none; }
+.ap-sheet-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 16px 10px; flex: none; }
+.ap-sheet-title { font-weight: 600; font-size: 1.02rem; min-width: 0; }
+.ap-sheet-x { width: 32px; height: 32px; border-radius: 50%; background: var(--bg-2); color: var(--text-dim); font-size: 1.2rem; line-height: 1; flex: none; }
+.ap-sheet-body { padding: 4px 16px 16px; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; min-height: 0; flex: 1 1 auto; -webkit-overflow-scrolling: touch; }
+.ap-list { display: flex; flex-direction: column; gap: 6px; padding-bottom: 14px; }
+.ap-opt { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; min-height: 50px; padding: 10px 14px; text-align: left; color: var(--text); background: var(--bg-2); border: 1px solid var(--border); border-radius: var(--r-md); font-size: .96rem; transition: transform .1s ease, background .15s ease, border-color .15s ease; -webkit-tap-highlight-color: transparent; }
+.ap-opt:active { transform: scale(.98); background: var(--bg-3); }
+.ap-opt.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, var(--bg-2)); font-weight: 600; }
+.ap-opt-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.ap-opt-hint { font-size: .76rem; color: var(--text-mute); font-weight: 400; }
+.ap-opt-check { color: var(--gold); font-weight: 700; flex: none; }
+.ap-input { margin-bottom: 12px; font-size: 1rem; }
+.ap-text { margin: 4px 0 14px; color: var(--text-dim); font-size: .92rem; line-height: 1.4; }
+.ap-actions { display: flex; gap: 10px; }
+.ap-actions .btn { flex: 1; min-height: 46px; }
+/* Bouton de choix (remplace le menu déroulant natif) : le vrai <select> reste dans la page, invisible */
+.ap-sel { position: relative; display: block; width: 100%; min-width: 0; }
+.ap-sel > select.ap-native { position: absolute !important; left: 0; top: 0; width: 100% !important; height: 100% !important; opacity: 0 !important; pointer-events: none !important; padding: 0 !important; border: 0 !important; }
+.ap-select { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-height: 44px; padding: 10px 12px; text-align: left; color: var(--text); background: var(--bg-2); border: 1px solid var(--border-strong); border-radius: var(--r-sm); font-size: .95rem; transition: border-color .15s ease, transform .1s ease; -webkit-tap-highlight-color: transparent; }
+.ap-select:active { transform: scale(.985); border-color: var(--accent); }
+.ap-select.is-open { border-color: var(--accent); }
+.ap-select-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ap-select.is-empty .ap-select-text { color: var(--text-dim); }
+.ap-select-chev { color: var(--accent); flex: none; font-size: .85rem; }
+.input + .ap-sel, .ap-sel.ap-block { margin-top: 0; }
+.pl-block-row .ap-sel { min-width: 0; }
+.pl-block-row .ap-select { min-height: 38px; padding: 7px 8px; font-size: .84rem; }
+.pl-add-wrap, .pl-add + .ap-sel { margin-top: 8px; }
+.ap-sel:has(> select.pl-add) .ap-select { border-style: dashed; border-color: var(--accent); color: var(--gold); }
+@media (prefers-reduced-motion: reduce) { .ap-sheet-overlay, .ap-sheet { animation: none; } }
+
+/* Saisie de texte : panneau en haut de l'écran (le clavier du téléphone ne le recouvre pas) */
+.ap-sheet-overlay.ap-top { align-items: flex-start; padding: calc(10vh + env(safe-area-inset-top)) 12px 0; }
+.ap-top .ap-sheet { border: 1px solid var(--border-strong); border-radius: var(--r-lg); padding-bottom: 0; animation-name: modal-rise; }
+.ap-top .ap-sheet-grip { display: none; }
+.ap-sheet-overlay.ap-top.ap-out .ap-sheet { transform: translateY(-14px); }

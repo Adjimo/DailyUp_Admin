@@ -110,6 +110,8 @@ const ASSETS = [
   './js/ui/helpers.js',
   './js/ui/icons.js',
   './js/ui/router.js',
+  './js/ui/sheet.js',
+  './js/ui/tap-feedback.js',
   './js/ui/todo-widgets.js',
   './data/dailyup_packs_v4.json',
   './manifest.json',
