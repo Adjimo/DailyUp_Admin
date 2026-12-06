@@ -1,3 +1,4 @@
+import { ghostBefore } from './thresholds.js';
 // Couche IndexedDB
 
 export const DB_NAME = 'orion';
@@ -87,10 +88,10 @@ export async function dbClear(store) {
 // stocké en base (export, sauvegardes) mais n'est jamais affiché ni compté
 // (niveaux, XP, heures, stats, records, VDOT...). Les lectures « live » passent
 // par dbAllLive() ; seules les sauvegardes lisent la base complète.
-export const GHOST_BEFORE = '2026-08-15';
+// E5.2 : la date vient des données (core/thresholds.js › ghostBefore, meta.thresholds ; défaut = 15 août 2026).
 
 export function isGhostDate(dateStr) {
-  return !!dateStr && String(dateStr).slice(0, 10) < GHOST_BEFORE;
+  return !!dateStr && String(dateStr).slice(0, 10) < ghostBefore();
 }
 
 export async function dbAllLive(store) {

@@ -1,6 +1,7 @@
 // XP, niveaux, rangs et compétences
 import { dbPut } from './db.js';
 import { State } from './state.js';
+import { xpEngineOn } from './flags.js';
 
 // ── Niveaux façon Donjons & Dragons (5e) : niveau 1 → 20, courbe très progressive.
 // Seuils D&D 5e (XP cumulés pour atteindre chaque niveau), remis à l'échelle pour que le
@@ -51,6 +52,7 @@ export const DEFAULT_PROFILE = {
 export async function awardXp(amount, skillGains = {}) {
   const profile = State.profile;
   if (!profile) return;
+  if (!xpEngineOn()) return { leveledUp: false, fromLevel: profile.level, toLevel: profile.level, skillLevelUps: [] };   // v4 : moteur d'XP désactivé, données conservées
   const oldLevel = deriveLevel(profile.totalXp).level;
   profile.totalXp += amount;
   const nd = deriveLevel(profile.totalXp);
@@ -71,6 +73,7 @@ export async function awardXp(amount, skillGains = {}) {
 export async function removeXp(amount, skillGains = {}) {
   const profile = State.profile;
   if (!profile) return;
+  if (!xpEngineOn()) return;
   profile.totalXp = Math.max(0, profile.totalXp - amount);
   for (const [skill, gain] of Object.entries(skillGains)) {
     if (!profile.skills[skill]) continue;
