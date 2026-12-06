@@ -2,13 +2,14 @@
 import { mondayOf, parseKey } from '../core/calendar.js';
 import { todayKey } from '../core/dates.js';
 import { DAY_LABELS } from '../features/planning.js';
+import { todoWorkSubjects } from '../features/todo-subjects.js';
 import { OTHER_SUBJECT, TODO_SUBJECTS, addTodo, availableCatalog, ensureTodo, hasTodo, loadWeekTodo, removeTodo, toggleTodo } from '../features/todo.js';
 import { addBtn, el } from './helpers.js';
 import { iconHtml, subjClass } from './icons.js';
 
 // Couleur de chaque matière = celle de son icône (maths = sigma, physique = atome…).
 
-const subjLabel = (id) => [...TODO_SUBJECTS, OTHER_SUBJECT].find(s => s.id === id)?.label || '';
+const subjLabel = (id) => [...todoWorkSubjects(), ...TODO_SUBJECTS, OTHER_SUBJECT].find(s => s.id === id)?.label || '';
 const fmtShort = (k) => parseKey(k).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
 const isoDay = (dateKey) => parseKey(dateKey).getDay() || 7;
 

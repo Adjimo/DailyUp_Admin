@@ -69,9 +69,9 @@ export function el(tag, props = {}, children = []) {
 
 export function showToast(toast, duration = 2500) {
   const root = document.getElementById('toast');
-  root.className = 'toast' + (toast.type === 'levelup' ? ' levelup' : '');
+  root.className = 'toast';
   root.innerHTML = `
-    <div class="icon">${iconHtml(toast.icon || (toast.type === 'levelup' ? 'party' : 'sparkles'))}</div>
+    <div class="icon">${iconHtml(toast.icon || 'sparkles')}</div>
     <div class="body">
       <div class="title">${escapeHtml(toast.title)}</div>
       <div class="text">${escapeHtml(toast.text || '')}</div>
