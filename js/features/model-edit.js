@@ -58,6 +58,10 @@ export function buildChosenEpoch(resolved, opts = {}) {
   const plan = sport && typeof sport === 'object' ? sport.defaultPlan : null;
   if (!sport || typeof sport.enabled !== 'boolean' || !plan || typeof plan !== 'object' || Array.isArray(plan)
     || Object.entries(plan).some(([k, v]) => !k || !Number.isInteger(v) || v < 1 || v > 7)) problems.push('Plan de séances invalide.');
+  if (resolved && resolved.custom !== undefined) {   // L8.2 : { v:1, name (1 à 60 caractères), base:{model,variant,formation}|null }
+    const c = resolved.custom, nm = c && typeof c === 'object' ? c.name : null;
+    if (!c || typeof c !== 'object' || Array.isArray(c) || c.v !== 1 || typeof nm !== 'string' || !nm.trim() || nm.length > 60) problems.push('Formation invalide.');
+  }
   if (problems.length) return { ok: false, problems };
   const comps = [];
   for (const c of resolved.competences) {
@@ -72,13 +76,15 @@ export function buildChosenEpoch(resolved, opts = {}) {
     else if (!Number.isFinite(sum) || Math.abs(sum - 100) > 0.05) problems.push('La répartition du travail ne fait pas 100 %.');
   }
   if (problems.length) return { ok: false, problems };
-  return { ok: true, epoch: {
+  const epoch = {
     id: 'e0', start: opts.start, end: null, scoring: 'v2', source: MODEL_SOURCE,
     pack: { model: resolved.model, variant: resolved.variant, formation: resolved.formation, chosen: [...(resolved.chosen || [])] },
     competences: comps, workPct,
     sport: { enabled: sport.enabled, defaultPlan: { ...plan } },
     questGoalKeys: { 'wq-work': 'total' }    // seule quête de travail commune à tous les profils ; les quêtes de matières MP* n'en font pas partie
-  } };
+  };
+  if (resolved.custom !== undefined) epoch.custom = JSON.parse(JSON.stringify(resolved.custom));   // L8.2 (D164) : formation SUR MESURE ; absent pour une formation du catalogue (époque identique à avant)
+  return { ok: true, epoch };
 }
 
 // ── Écriture : UNE écriture de meta.profileModel (+ le % de travail des réglages s'il diffère, avec retour arrière si elle échoue) ──
@@ -86,9 +92,13 @@ export function buildChosenEpoch(resolved, opts = {}) {
 export async function setChosenModel(formationId, opts = {}) {
   const r = await resolveChosen(formationId, opts.chosen);
   if (!r.ok) return r;
+  return setResolvedModel(r.resolved, opts);
+}
+// L8.2 (D164) : même écriture pour une variante DÉJÀ résolue (formation du catalogue ou sur mesure). Aucun changement de comportement pour setChosenModel.
+export async function setResolvedModel(resolved, opts = {}) {
   const { getCaracSettings, saveCaracSettings } = await import('./caracs.js');   // import dynamique : pas de cycle statique (comme model.js)
   const cfg = await getCaracSettings();
-  const b = buildChosenEpoch(r.resolved, { start: opts.start === undefined ? cfg.start : opts.start, workPct: opts.workPct === undefined ? cfg.workPct : opts.workPct, sport: opts.sport });
+  const b = buildChosenEpoch(resolved, { start: opts.start === undefined ? cfg.start : opts.start, workPct: opts.workPct === undefined ? cfg.workPct : opts.workPct, sport: opts.sport });
   if (!b.ok) return { ok: false, reason: 'invalid', problems: b.problems };
   if (await hasHistory()) return { ok: false, reason: 'history', problems: [] };
   let before;
@@ -105,5 +115,6 @@ export async function setChosenModel(formationId, opts = {}) {
       return { ok: false, reason: 'write', problems: [] };
     }
   }
+  try { const { purgeProgrammeTodo } = await import('./todo.js'); await purgeProgrammeTodo(); } catch { /* non bloquant : le modèle est écrit ; la to-do garde seulement ses éléments de prépa */ }   // E7 L4 (R16)
   return { ok: true, epoch: b.epoch };
 }

@@ -100,6 +100,23 @@ export function setWeekPlan(plans, mondayKey, planned, todayMondayKey, catalog =
   return { ok: true, plans: { ...clone(plans || {}), [mondayKey]: { planned: n.plan, lockedAt: null } } };
 }
 
+// E7 L5b (R17, D155) — Révision JUSTIFIÉE du plan de la semaine EN COURS déjà verrouillée : seules les séances restantes changent.
+// Refus : semaine autre que la courante ('week'), semaine non verrouillée ('open'), raison hors liste ('reason'), nombre de séances d'un sport inférieur à ce qui est déjà fait ('done', problems = [ids]), plan invalide.
+// Garde `lockedAt` ; ajoute { reason, at } à `revisions`. Retourne un NOUVEL objet de plans.
+export const REVISION_REASONS = ['blessure', 'maladie', 'indisponible', 'autre'];
+export function reviseWeekPlan(plans, mondayKey, planned, todayMondayKey, doneBySport, reason, nowIso, catalog = null, opts = {}) {
+  if (mondayKey !== todayMondayKey) return { ok: false, reason: 'week' };
+  if (!weekPlanLocked(plans, mondayKey, todayMondayKey, opts)) return { ok: false, reason: 'open' };
+  if (!REVISION_REASONS.includes(reason)) return { ok: false, reason: 'reason' };
+  const n = normalizePlan(planned, catalog);
+  if (!n.ok) return n;
+  const low = Object.entries(doneBySport || {}).filter(([id, d]) => d > 0 && (n.plan[id] || 0) < d).map(([id]) => id);
+  if (low.length) return { ok: false, reason: 'done', problems: low };
+  const cur = plans?.[mondayKey];
+  const entry = { planned: n.plan, lockedAt: cur?.lockedAt ?? nowIso, revisions: [...(cur?.revisions || []), { reason, at: nowIso }] };
+  return { ok: true, plans: { ...clone(plans || {}), [mondayKey]: entry } };
+}
+
 // Verrouille la semaine courante : crée l'entrée (plan proposé) si absente, pose lockedAt si absent. Ne touche JAMAIS une autre semaine.
 // Retourne { plans, changed } ; changed=false si rien à écrire.
 export function lockCurrentWeek(plans, epoch, todayMondayKey, nowIso) {

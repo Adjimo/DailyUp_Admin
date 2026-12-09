@@ -1,7 +1,7 @@
 // E6.5a — « Ma formation » : vue en LECTURE SEULE des époques de modèle (D134). Logique pure + lectures ; AUCUNE écriture, AUCUN écran.
 // Contenu : formation en cours, époque à venir (annulable : le bouton viendra en E6.5b), toutes les époques avec libellé de formation et dates,
 // valeurs archivées = trophées (meta.trophies, écrites à la clôture d'une époque par le rejeu : caracs.js › run / replayEpochs).
-// Libellés : toujours ceux du PACK (jamais une saisie de la personne). Messages fixes : aucune valeur saisie, aucun identifiant dans un message.
+// Libellés : ceux du PACK ; seule exception, le NOM d'une formation sur mesure (L8.2, D165). Messages fixes : aucune valeur saisie, aucun identifiant dans un message.
 // Profil MP* migré, sans changement de formation : UNE époque, sans trophée.
 import { loadPacks } from '../core/packs.js';
 import { MAX_EPOCHS } from '../core/timetable.js';
@@ -22,6 +22,7 @@ const r1 = (v) => Math.round(v * 10) / 10;
 
 // Libellé de la formation d'une époque : formation choisie → son libellé dans le pack ; époque de départ (migrée, sans formation) → libellé de la variante du pack.
 function labelOf(ep, packs) {
+  if (typeof ep.custom?.name === 'string' && ep.custom.name) return ep.custom.name;   // L8.2 (D165) : formation SUR MESURE : le nom écrit par la personne (posé en texte par les écrans, jamais en HTML) ; ne dépend pas du pack
   if (!packs) return MSG.UNKNOWN;
   const pk = ep.pack || {};
   if (pk.formation) return lab(packs.formations?.find((f) => f.id === pk.formation)?.label) || MSG.UNKNOWN;

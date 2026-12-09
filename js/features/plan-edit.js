@@ -3,9 +3,10 @@
 // verrou dès le premier enregistrement ou la première activité (sports.js › weekPlanLocked). Semaines passées : lecture seule.
 // Plan proposé pour la semaine suivante = plan de la dernière semaine planifiée avant, sinon plan par défaut de l'époque (sports.js › planForWeek).
 // Rien n'est écrit tant que la personne n'enregistre pas : afficher le plan n'écrit jamais (pas de verrou posé à l'affichage).
-import { planForWeek, setWeekPlan, loadSportPlans, saveSportPlans, planTotal } from './sports.js';
+import { planForWeek, setWeekPlan, reviseWeekPlan, loadSportPlans, saveSportPlans, planTotal } from './sports.js';
 import { dbAllLive } from '../core/db.js';
 
+export { REVISION_REASONS } from './sports.js';   // E7 L5b : l'écran Sport ne lit que plan-edit.js pour les plans
 export const MAX_PER_SPORT = 7;   // même plafond que « sorties course » (RUNS_GOAL_MAX)
 const addDays = (k, n) => { const d = new Date(k + 'T12:00:00'); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); };
 export const nextMonday = (mondayKey) => addDays(mondayKey, 7);
@@ -54,6 +55,31 @@ export async function savePlanForWeek(catalog, mondayKey, planned, todayMonday) 
   const plans = await loadSportPlans();
   const hasActivity = mondayKey === todayMonday && hasActivityInWeek(await dbAllLive('activities'), mondayKey);
   const r = setWeekPlan(plans, mondayKey, planned, todayMonday, catalog, { hasActivity });
+  if (!r.ok) return r;
+  await saveSportPlans(r.plans);
+  return r;
+}
+
+// E7 L5b (R17, D155) : séances déjà faites cette semaine, par sport (mêmes règles que l'écran Sport : les randonnées de course ne comptent pas). Pur.
+export function doneBySportInWeek(activities, mondayKey) {
+  const end = addDays(mondayKey, 6), done = {};
+  for (const a of activities || []) {
+    const d = String(a?.date || '').slice(0, 10);
+    if (d < mondayKey || d > end) continue;
+    const sp = a.sport || 'course';
+    if (sp === 'course' && a.type === 'rando') continue;
+    done[sp] = (done[sp] || 0) + 1;
+  }
+  return done;
+}
+
+// Révision justifiée du plan de la semaine en cours : UNE écriture (meta.sportPlans) ; activités relues dans la base. Refus : rien n'est écrit.
+export async function savePlanRevision(catalog, mondayKey, planned, todayMonday, reason, nowIso = new Date().toISOString()) {
+  if (!planTotal(planned)) return { ok: false, reason: 'empty' };
+  const plans = await loadSportPlans();
+  const acts = await dbAllLive('activities');
+  const hasActivity = hasActivityInWeek(acts, mondayKey);
+  const r = reviseWeekPlan(plans, mondayKey, planned, todayMonday, doneBySportInWeek(acts, mondayKey), reason, nowIso, catalog, { hasActivity });
   if (!r.ok) return r;
   await saveSportPlans(r.plans);
   return r;

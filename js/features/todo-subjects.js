@@ -5,6 +5,7 @@
 import { todayKey } from '../core/dates.js';
 import { WORK_KEYS, WORK_SUBJECTS } from './competences.js';
 import { allSubjects, epochAt, modelIfLoaded } from './model.js';
+import { subjectIconName } from '../ui/icons.js';
 
 const activeEpochNow = () => {
   const m = modelIfLoaded();
@@ -31,7 +32,9 @@ export function workEntryKeys(bySubject = {}) {
   return [...mine, ...extra, ...(logged('autre') ? ['autre'] : [])];
 }
 // Libellé et icône d'une ligne : ceux de `SUBJECTS` si la clé y est, sinon ceux de la matière de l'époque.
-export const workEntryMeta = (key, SUBJECTS) => SUBJECTS[key] || { label: todoWorkSubjects().find(x => x.work === key)?.label || key, icon: 'book' };
+// L8.2 : une matière sur mesure supprimée (archivée dans le modèle) garde son NOM pour le temps déjà saisi ; sans archive, la clé comme avant.
+const archivedLabel = (key) => modelIfLoaded()?.archivedSubjects?.find(a => a.workKey === key || a.id === key)?.label;
+export const workEntryMeta = (key, SUBJECTS) => SUBJECTS[key] || { label: todoWorkSubjects().find(x => x.work === key)?.label || archivedLabel(key) || key, icon: subjectIconName(key) };   // D158 : icône par mots-clés (livre si inconnue)
 
 // E6.4b-3c : lignes du graphique de répartition par matière (Stats). Profil MP* : exactement l'ancien calcul (libellé de SUBJECTS ou la clé, couleur de la palette ou #999).
 // Formation CHOISIE : libellé de la matière de l'époque, et une couleur distincte par clé inconnue de la palette (jamais le même gris pour toutes).

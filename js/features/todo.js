@@ -211,6 +211,17 @@ export async function purgeDisabledTodo(today = todayKey()) {
   }
 }
 
+// E7 L4 (R16) : un profil NEUF qui choisit sa formation a déjà eu sa to-do générée au premier lancement avec le programme de prépa MP*.
+// On retire ces éléments générés non cochés (cycle ou récurrent) ; les éléments faits et ceux ajoutés à la main (`custom`) restent toujours.
+export async function purgeProgrammeTodo() {
+  let n = 0;
+  for (const it of await dbAll('planTodo')) {
+    if (!it.key || it.custom || it.done) continue;
+    await dbDelete('planTodo', it.id); n++;
+  }
+  return n;
+}
+
 // Éléments du catalogue absents de la semaine, par matière (le vocabulaire se choisit par jour).
 export function availableCatalog(items, day = 1) {
   const present = new Set(items.map(i => i.key).filter(Boolean));
