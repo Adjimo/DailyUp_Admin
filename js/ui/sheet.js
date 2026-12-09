@@ -1,5 +1,5 @@
 // L2 : saisies dans le style de l'app (panneau du bas) à la place des fenêtres et menus natifs du téléphone.
-// pickOption (choix dans une liste), askText (saisie d'un texte), askConfirm (confirmation), enhanceSelect(s) (habille un <select> existant).
+// pickOption (choix dans une liste), pickGrid (choix dans une grille d'icônes, L8.3), askText (saisie d'un texte), askConfirm (confirmation), enhanceSelect(s) (habille un <select> existant).
 // Aucune donnée n'est touchée ici : ces fonctions ne font que poser la question et rendre la réponse.
 import { el } from './helpers.js';
 
@@ -42,6 +42,21 @@ export function pickOption({ title, options, value }) {
       el('span', { class: 'ap-opt-check', 'aria-hidden': 'true' }, String(o.value) === String(value) ? '✓' : '')
     ]))), null);
 }
+
+// L8.3 : choix dans une GRILLE (bibliothèque d'icônes). options : [{ value, label, html? }] ; `html` = pictogramme SVG de l'app (iconHtml : jamais une saisie de la personne).
+// Rend la valeur choisie, ou null si on referme sans choisir.
+export function pickGrid({ title, options, value, columns = 4 }) {
+  const n = Math.min(6, Math.max(2, columns | 0));
+  return openSheet(title || 'Choisir', (close) => el('div', { class: 'ap-sheet-body ap-grid', role: 'listbox', style: `--cols:${n}` }, options.map(o => {
+    const on = String(o.value) === String(value);
+    return el('button', { type: 'button', class: 'ap-cell' + (on ? ' on' : ''), role: 'option', 'aria-selected': on ? 'true' : 'false', 'aria-label': o.label, 'data-ap-value': String(o.value), onclick: () => close(o.value) }, [
+      el('span', { class: 'ap-cell-ico', html: o.html || '' }), el('span', { class: 'ap-cell-label' }, o.label)
+    ]);
+  })), null);
+}
+
+// L8.4 : panneau du bas à contenu libre (curseur de part d'une matière). `build(close)` rend le corps ; rend la valeur passée à close(), ou null si on referme.
+export function openPanel(title, build) { return openSheet(title || 'Réglage', build, null); }
 
 // Saisie d'un texte. Rend le texte (sans espaces autour) ou null si on annule ou si c'est vide.
 export function askText({ title, value = '', placeholder = '', maxLength = 40, confirmLabel = 'Enregistrer' }) {
