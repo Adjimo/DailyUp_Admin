@@ -4,7 +4,7 @@
 export const APP_VERSION = '5.3';
 
 // Version admin (true) : « Relancer le tutoriel » dans Options. Version utilisateur : false.
-export const IS_ADMIN = false;
+export const IS_ADMIN = true;
 
 export const State = {
   profile: null,
