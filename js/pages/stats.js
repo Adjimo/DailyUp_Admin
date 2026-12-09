@@ -44,6 +44,17 @@ export function renderStats(root) {
   const page = el('div', { class: 'page' });
   page.appendChild(el('div', { class: 'page-title' }, [el('h1', {}, 'Stats')]));
 
+  // E7 L6 (R22) : deux onglets « Travail » et « Sport » (Sport seulement si le sport est activé) ; seul l'onglet choisi est construit.
+  const tabOn = sportOn();
+  const tab = tabOn && State._statsTab === 'sport' ? 'sport' : 'work';
+  if (tabOn) {
+    const bar = el('div', { class: 'flex gap-2 mb-3', role: 'tablist' });
+    for (const [id, label] of [['work', 'Travail'], ['sport', 'Sport']]) {
+      bar.appendChild(el('button', { type: 'button', role: 'tab', class: 'btn sp-tab', 'aria-selected': String(id === tab), onclick: () => { State._statsTab = id; render(); } }, label));
+    }
+    page.appendChild(bar);
+  }
+  const workPart = el('div'), sportPart = el('div');
   const acts = State.activities.filter(a => !isSeanceActivity(a));   // E4.4 : « sorties », km, D+, durée et records = sorties (course, rando) ; les séances d'autres sports sont comptées à part
   const seances = State.activities.filter(isSeanceActivity);
   const logs = State.workLogs;
@@ -71,8 +82,8 @@ export function renderStats(root) {
   const prev4Avg = prev4.length > 0 ? prev4.reduce((s, v) => s + v, 0) / prev4.length : 0;
   const trendPct = prev4Avg > 0 ? Math.round((recent4Avg - prev4Avg) / prev4Avg * 100) : 0;
 
-  page.appendChild(el('h3', { class: 'section-h work', html: iconHtml('books') + ' Travail' }));
-  page.appendChild(el('div', { class: 'card mb-3', html: `
+  workPart.appendChild(el('h3', { class: 'section-h work', html: iconHtml('books') + ' Travail' }));
+  workPart.appendChild(el('div', { class: 'card mb-3', html: `
     <div class="totals">
       <div><div class="t-val grad-text">${(totalWorkMin/60).toFixed(1)}</div><div class="t-lbl">heures cumulées</div></div>
       <div><div class="t-val grad-text">${(avgWeekMin/60).toFixed(1)}</div><div class="t-lbl">moy. / semaine (h)</div></div>
@@ -82,19 +93,19 @@ export function renderStats(root) {
   `}));
 
   // Heatmap calendaire — régularité par mois, historique complet (glissable)
-  page.appendChild(el('div', { class: 'chart-card mb-3' }, [
+  workPart.appendChild(el('div', { class: 'chart-card mb-3' }, [
     el('div', { class: 'chart-title', html: iconHtml('calendar') + ' Régularité · par mois' }),
     el('div', { class: 'work-heatmap', id: 'work-heatmap' })
   ]));
 
   // Graph: répartition matières (30 derniers jours)
-  page.appendChild(el('div', { class: 'chart-card mb-3' }, [
+  workPart.appendChild(el('div', { class: 'chart-card mb-3' }, [
     el('div', { class: 'chart-title', html: iconHtml('target') + ' Répartition des matières · depuis le ' + longDate(statsStartKey(logs)) }),
     el('div', { class: 'chart-wrap chart-wrap-donut' }, [el('canvas', { id: 'chart-work-subjects' })])
   ]));
 
-  page.appendChild(el('h3', { class: 'sub-h mb-2', html: iconHtml('trophy') + ' Records de travail' }));
-  page.appendChild(el('div', { class: 'card mb-5', html: `
+  workPart.appendChild(el('h3', { class: 'sub-h mb-2', html: iconHtml('trophy') + ' Records de travail' }));
+  workPart.appendChild(el('div', { class: 'card mb-5', html: `
     <div class="rec-row"><div class="rec-left"><span class="rec-icon">${iconHtml('calendar')}</span><span class="rec-label">Plus grosse journée</span></div><div class="rec-value">${bestDayMin > 0 ? formatMinutes(bestDayMin) : '—'}</div></div>
     <div class="rec-row"><div class="rec-left"><span class="rec-icon">${iconHtml('calendar')}</span><span class="rec-label">Plus grosse semaine (toutes)</span></div><div class="rec-value">${bestWeekMin > 0 ? (bestWeekMin/60).toFixed(1) + 'h' : '—'}</div></div>
     <div class="rec-row"><div class="rec-left"><span class="rec-icon">${iconHtml('books')}</span><span class="rec-label">Plus grosse semaine de cours</span></div><div class="rec-value">${bestCourseWeekMin > 0 ? (bestCourseWeekMin/60).toFixed(1) + 'h' : '—'}</div></div>
@@ -104,19 +115,21 @@ export function renderStats(root) {
   // Sport — refonte complète : focus sur les métriques runner
   const totalKm = acts.reduce((s, a) => s + (a.distanceKm || 0), 0);
   const totalDplus = acts.reduce((s, a) => s + (a.elevGain || 0), 0);
-  const totalDur = acts.reduce((s, a) => s + (a.duration || 0), 0);
+  const totalDur = State.activities.reduce((s, a) => s + (a.duration || 0), 0);   // E7 L6 : temps de TOUTES les séances (course ou autre sport)
+  const runs = acts.length > 0;   // E7 L6 (R21) : km, D+, sorties et records de course seulement pour qui a couru / marché
 
-  page.appendChild(el('h3', { class: 'section-h sport', html: iconHtml('run') + ' Sport' }));
-  page.appendChild(el('div', { class: 'card mb-3', html: `
+  sportPart.appendChild(el('h3', { class: 'section-h sport', html: iconHtml('run') + ' Sport' }));
+  sportPart.appendChild(el('div', { class: 'card mb-3', html: `
     <div class="totals">
-      <div><div class="t-val grad-text">${totalKm.toFixed(1)}</div><div class="t-lbl">km cumulés</div></div>
-      <div><div class="t-val grad-text">${Math.round(totalDplus)}</div><div class="t-lbl">m de D+</div></div>
+      ${runs ? `<div><div class="t-val grad-text">${totalKm.toFixed(1)}</div><div class="t-lbl">km cumulés</div></div>
+      <div><div class="t-val grad-text">${Math.round(totalDplus)}</div><div class="t-lbl">m de D+</div></div>` : ''}
       <div><div class="t-val grad-text">${totalDur > 0 ? formatDuration(totalDur) : '0 h'}</div><div class="t-lbl">temps en sport</div></div>
-      <div><div class="t-val grad-text">${acts.length}</div><div class="t-lbl">sorties</div></div>
+      ${runs ? `<div><div class="t-val grad-text">${acts.length}</div><div class="t-lbl">sorties</div></div>` : ''}
       ${seances.length ? `<div><div class="t-val grad-text">${seances.length}</div><div class="t-lbl">séances</div></div>` : ''}
     </div>
   `}));
 
+  if (runs) {   // E7 L6 (R21) : records de course seulement pour qui court
   // ── Records absolus / 30j / 90j ────────────────────────────────────────
   const r30 = getRollingRecords(acts, 30);
   const r90 = getRollingRecords(acts, 90);
@@ -126,8 +139,8 @@ export function renderStats(root) {
     const m = Math.floor(s / 60), sec = Math.round(s % 60);
     return `${m}:${String(sec).padStart(2, '0')}`;
   };
-  page.appendChild(el('h3', { class: 'sub-h mt-4 mb-2', html: iconHtml('trophy') + ' Records glissants' }));
-  page.appendChild(el('div', { class: 'card mb-3', html: `
+  sportPart.appendChild(el('h3', { class: 'sub-h mt-4 mb-2', html: iconHtml('trophy') + ' Records glissants' }));
+  sportPart.appendChild(el('div', { class: 'card mb-3', html: `
     <div class="rolling-table">
       <div class="rolling-header"><div></div><div>Absolu</div><div>90 j</div><div>30 j</div></div>
       <div class="rolling-row"><div class="rolling-dist">1 km</div><div class="mono">${fmtT(rAll.best1k)}</div><div class="mono">${fmtT(r90.best1k)}</div><div class="mono">${fmtT(r30.best1k)}</div></div>
@@ -138,7 +151,7 @@ export function renderStats(root) {
   `}));
 
   // ── Records personnels (existant, fin de page) ─────────────────────────
-  page.appendChild(el('h3', { class: 'sub-h mt-4 mb-2', html: iconHtml('trophy') + ' Records sportifs' }));
+  sportPart.appendChild(el('h3', { class: 'sub-h mt-4 mb-2', html: iconHtml('trophy') + ' Records sportifs' }));
   let recsHtml = '';
   for (const t of RECORD_TYPES) {
     const r = State.records[t.id];
@@ -149,11 +162,20 @@ export function renderStats(root) {
       </div>
     `;
   }
-  page.appendChild(el('div', { class: 'card mb-3', html: recsHtml }));
+  sportPart.appendChild(el('div', { class: 'card mb-3', html: recsHtml }));
 
+  }
   // E4.5 / D50 : records par sport (séances d'un autre sport), mêmes lignes et mêmes classes que « Records sportifs » ; absent tant qu'aucune séance n'a de record.
   const sportRecs = el('div', { class: 'sport-recs' });
-  page.appendChild(sportRecs);
+  sportPart.appendChild(sportRecs);
+  const sportStats = el('div', { class: 'sport-stats' });
+  sportPart.appendChild(sportStats);
+  getSportCatalog().then(cat => {   // E7 L6 (R22) : récapitulatif par sport (séances d'un autre sport : nombre et temps)
+    const by = {};
+    for (const a of seances) { const k = a.sport || 'course'; (by[k] = by[k] || { n: 0, d: 0 }).n++; by[k].d += a.duration || 0; }
+    const rows = Object.entries(by).sort((x, y) => y[1].n - x[1].n);
+    if (rows.length) sportStats.innerHTML = `<h3 class="sub-h mt-4 mb-2">${iconHtml('run')} Par sport</h3><div class="card mb-3">${rows.map(([id, v]) => `<div class="rec-row"><div class="rec-left"><span class="rec-label">${escapeHtml(cat.get(id)?.label?.fr || id)}</span></div><div class="rec-value">${v.n} séance${v.n > 1 ? 's' : ''}${v.d > 0 ? ' · ' + formatDuration(v.d) : ''}</div></div>`).join('')}</div>`;
+  }).catch(err => console.error('Stats par sport', err));
   getSportCatalog().then(cat => {
     const groups = seanceRecordRows(State.records, cat);
     if (!groups.length) return;
@@ -168,6 +190,7 @@ export function renderStats(root) {
   }).catch(err => console.error('Records par sport', err));
   }
 
+  page.appendChild(tab === 'sport' ? sportPart : workPart);
   root.appendChild(page);
 
   // Graphes tracés tout de suite (le contenu est déjà dans la page) : rien ne saute après l'affichage.

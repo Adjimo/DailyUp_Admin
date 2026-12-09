@@ -51,7 +51,7 @@ export function renderTimetableBody(view, selected, onSelect, actions = null, me
 export function openTimetable(rerender, opts = {}) {
   let view = opts.view || timetableView(undefined, opts.today);
   const refresh = opts.refresh || (() => timetableView(undefined, opts.today));
-  const host = el('div', {});
+  const host = el('div', { class: 'tt-host' });   // E7 L3b (R12) : le conteneur défile dans la fenêtre (sinon seul le début de la liste était visible)
   let selected = view.defaultIndex, message = '', overrides = opts.overrides || [];
   const subjects = () => [...new Set(view.epochs.flatMap(e => (e.table?.courses || []).map(c => c.subj)))];
   const list = () => host.replaceChildren(renderTimetableBody(view, selected, (i) => { selected = i; message = ''; list(); }, { onAdd: (day) => form(null, day), onEdit: (c) => form(c), onAvail: () => avail(), onTitles: () => titles(), onCancelled: (text) => { view = refresh(); selected = view.epochs[view.epochs.length - 1].index; message = text; list(); } }, message, overrides));

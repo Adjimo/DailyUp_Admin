@@ -12,14 +12,14 @@ export const newChoiceState = () => ({ formationId: '', formationLabel: '', spe:
 export const formationReady = (s) => !!s.formationId && (!s.spe || (s.chosen.length >= s.spe.min && s.chosen.length <= s.spe.slots));
 export const sportReady = (s) => !s.sportEnabled || Object.keys(s.sportPlan).length > 0;
 
-export function formationStep(state, onChange = () => {}) {
+export function formationStep(state, onChange = () => {}, extra = {}) {   // extra.onCustom (L8.3, facultatif) : ajoute au panneau de recherche le lien « formation sur mesure »
   const host = el('div', { class: 'ob-formation', 'data-ob-formation': '1' });
   const draw = () => {
     const nodes = [el('div', { class: 'pl-card ob-chosen' + (state.formationId ? ' on' : ''), 'data-ob-selected': state.formationId || '' }, [el('div', { class: 'pl-body' }, [
       el('div', { class: 'pl-title' }, state.formationId ? state.formationLabel : 'Aucune formation choisie')
     ])])];
     nodes.push(el('button', { type: 'button', class: 'btn full ob-big-btn' + (state.formationId ? ' ghost' : ' primary'), 'data-ob-pick': '1', onclick: () => {
-      const close = openFormationSearch({ onChoose: async (id) => {
+      const close = openFormationSearch({ ...(typeof extra.onCustom === 'function' ? { onCustom: () => { close(); extra.onCustom(); } } : {}), onChoose: async (id) => {
         close();
         let pv = null; try { pv = await formationPreview(id); } catch { pv = null; }
         if (!pv) return;

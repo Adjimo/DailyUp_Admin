@@ -18,54 +18,55 @@ export function renderOptions(root) {
     el('button', { class: 'btn ghost sm', onclick: () => navigate('home') }, '← Accueil'),
     el('h1', { class: 'opt-title', html: iconHtml('gear') + ' Options' })
   ]));
-  // Bande identique aux dépliants (même hauteur, même icône) : interrupteur à droite, rien à déplier (Gamification, Échéance, Sport)
-  const row = (key, icon, title, after) => {
-    const on = prefsNow()[key];
-    return el('div', { class: 'card mb-3 cs-fold opt-fold opt-switch' }, [el('div', { class: 'cs-fold-head' }, [
-      el('span', { html: iconHtml(icon) }), el('span', {}, title),
-      el('button', { type: 'button', class: 'sw' + (on ? ' on' : ''), role: 'switch', 'aria-checked': String(on), 'aria-label': title, onclick: async () => {
-        await savePrefs({ [key]: !prefsNow()[key] });
-        if (after) await after();
-        navigate('options');
-      } }, [el('span', { class: 'sw-knob' })])
-    ])]);
-  };
   // Dépliant standard : bande + contenu rempli une fois les préférences chargées
   const fold = (icon, title, fill) => {
     const d = el('details', { class: 'card mb-3 cs-fold opt-fold' }, [el('summary', { class: 'cs-fold-head', html: iconHtml(icon) + '<span>' + title + '</span>' })]);
     loadPrefs().then(() => d.appendChild(el('div', { class: 'cs-card' }, fill()))).catch(() => {});
     return d;
   };
-  // Apparence : mode sombre (par défaut) ou mode clair
+  // Apparence : mode sombre (par défaut) ou clair, puis palette d'accent (E7 L3b, R11 : « Couleurs » n'est plus un dépliant à part). Rechargement pour tout recolorer d'un coup.
   page.appendChild(fold('sunrise', 'Apparence', () => {
-    const cur = prefsNow().theme;
+    const cur = prefsNow().theme, pal = prefsNow().palette;
     const seg = (val, label) => el('button', { type: 'button', class: 'pl-seg' + (cur === val ? ' active' : ''), 'aria-pressed': String(cur === val), onclick: async () => { await savePrefs({ theme: val }); location.reload(); } }, label);
-    return [el('div', { class: 'pl-scope opt-theme' }, [seg('dark', 'Sombre'), seg('light', 'Clair')])];
-  }));
-  // Couleurs : palette d'accent (le fond reste sombre ou clair selon l'apparence). Rechargement pour tout recolorer d'un coup.
-  page.appendChild(fold('palette', 'Couleurs', () => {
-    const cur = prefsNow().palette;
     return [
+      el('div', { class: 'pl-scope opt-theme' }, [seg('dark', 'Sombre'), seg('light', 'Clair')]),
       el('div', { class: 'pal-grid', role: 'radiogroup', 'aria-label': 'Palette de couleurs' }, (window.DUPalette?.list || []).map(p => el('button', {
-        type: 'button', role: 'radio', class: 'pal-opt' + (p.id === cur ? ' on' : ''), 'aria-checked': String(p.id === cur), 'aria-label': p.label,
-        onclick: async () => { if (p.id === cur) return; await savePrefs({ palette: p.id, planColors: {}, planColorsPal: null }); location.reload(); }
+        type: 'button', role: 'radio', class: 'pal-opt' + (p.id === pal ? ' on' : ''), 'aria-checked': String(p.id === pal), 'aria-label': p.label,
+        onclick: async () => { if (p.id === pal) return; await savePrefs({ palette: p.id, planColors: {}, planColorsPal: null }); location.reload(); }
       }, [el('span', { class: 'pal-dot', style: `--pc:${p.accent}` }), el('span', { class: 'pal-name' }, p.label)]))),
       el('div', { class: 'cs-hint' }, 'Icône de l’écran d’accueil : sur iPhone, supprime puis réajoute l’app pour qu’elle change.')
     ];
   }));
-  const switches = el('div', {});
-  page.appendChild(switches);
-  loadPrefs().then(() => {   // interrupteurs sans dépliant : Gamification, Échéance et Sport
-    switches.append(
-      row('gamify', 'sparkles', 'Gamification'),
-      row('deadline', 'calendar', 'Prochaine échéance'),
-      row('sport', 'run', 'Sport', () => recomputeCaracs().catch(() => {}))
-    );
-  });
+  // Gamification, Prochaine échéance, Sport : un seul dépliant « Fonctionnalités » (E7 L3b, R11) ; mêmes interrupteurs, mêmes réglages.
+  const swLine = (key, icon, title, after) => {
+    const on = prefsNow()[key];
+    return el('div', { class: 'flex between opt-sw-line', style: 'align-items:center; padding: 8px 0;' }, [
+      el('span', { class: 'opt-sw-label', style: 'display:flex; align-items:center; gap:10px;' }, [el('span', { html: iconHtml(icon) }), el('span', {}, title)]),
+      el('button', { type: 'button', class: 'sw' + (on ? ' on' : ''), role: 'switch', 'aria-checked': String(on), 'aria-label': title, onclick: async () => {
+        await savePrefs({ [key]: !prefsNow()[key] });
+        if (after) await after();
+        navigate('options');
+      } }, [el('span', { class: 'sw-knob' })])
+    ]);
+  };
+  page.appendChild(fold('sparkles', 'Fonctionnalités', () => [
+    swLine('gamify', 'sparkles', 'Gamification'),
+    swLine('deadline', 'calendar', 'Prochaine échéance'),
+    swLine('sport', 'run', 'Sport', () => recomputeCaracs().catch(() => {}))
+  ]));
   // Ordre fixe : conteneurs créés d'avance, remplis ensuite (un bloc en erreur ne bloque jamais les autres).
   const holders = ['hours', 'goals', 'profile', 'formation'].map(() => el('div', {}));
   const [hoursHolder, goalsHolder, profileHolder, formationHolder] = holders;
-  page.append(goalsHolder, formationHolder, hoursHolder, profileHolder);
+  // E7 L3 (R12, R13, R14) : le calendrier et l'emploi du temps s'ouvrent d'ici (plus du Planning) ; « Explorer les formations » n'a plus de bouton (le choix est dans Ma formation).
+  const linkRow = (attr, icon, title, hint, open) => el('button', { type: 'button', class: 'card mb-3 cs-fold opt-fold opt-link', [attr]: '1', 'aria-label': `${title} : ${hint}`, onclick: open }, [el('div', { class: 'cs-fold-head' }, [
+    el('span', { html: iconHtml(icon) }), el('span', {}, title), el('span', { class: 'opt-link-go', html: iconHtml('chevr') })
+  ])]);
+  const rerenderHere = () => navigate('options');
+  const scheduleHolder = el('div', {}, [
+    linkRow('data-open-calendar', 'calendar', 'Calendrier', 'Zone de vacances (A, B, C), semestres ou calendrier libre', () => import('./calendar-choice.js').then(m => m.openCalendarChoice(rerenderHere))),
+    linkRow('data-open-timetable', 'books', 'Emploi du temps', 'Cours récurrents et versions à venir', () => import('./timetable-list.js').then(m => m.openTimetable(rerenderHere)))
+  ]);
+  page.append(goalsHolder, formationHolder, scheduleHolder, hoursHolder, profileHolder);
 
   const hoursFold = el('details', { class: 'card mb-3 cs-fold opt-fold' }, [el('summary', { class: 'cs-fold-head', html: iconHtml('moon') + '<span>Horaires</span>' })]);
   hoursHolder.appendChild(hoursFold);

@@ -14,7 +14,7 @@ import { SPORT_TYPES, isRunActivity } from '../features/schedule.js';
 import { loadAll } from '../features/seed.js';
 import { loadMapLibre } from '../features/map-loader.js';
 import { getSportCatalog } from '../features/sports.js';
-import { MAX_PER_SPORT, planAdd, planRemove, planStep, savePlanForWeek, weekPlansView } from '../features/plan-edit.js';
+import { MAX_PER_SPORT, REVISION_REASONS, planAdd, planRemove, planStep, savePlanForWeek, savePlanRevision, weekPlansView } from '../features/plan-edit.js';
 import * as model from '../features/model.js';
 import { buildSeance, checkSeance, removeSeance, saveSeance, seanceFields, seanceSports, seanceSummary, updateSeance } from '../features/seance.js';
 import { runsGoalFor } from '../features/weekly-goals.js';
@@ -23,7 +23,8 @@ import { el, escapeHtml, showToast, onAction } from '../ui/helpers.js';
 import { buildRunsExcuse } from './quests.js';
 import { iconHtml } from '../ui/icons.js';
 import { render } from '../ui/router.js';
-import { askConfirm, enhanceSelects } from '../ui/sheet.js';
+import { askConfirm, enhanceSelects, pickOption } from '../ui/sheet.js';
+const REASON_LABELS = { blessure: 'Blessure', maladie: 'Maladie', indisponible: 'Indisponible cette semaine', autre: 'Autre raison' };   // E7 L5b (R17)
 
 // Une sortie ajoutée, supprimée ou modifiée dans une semaine passée change les caractéristiques : on les recalcule (semaines closes, déterministe).
 const refreshCaracs = () => recomputeCaracs().catch(err => console.error('Caracs failed', err));
@@ -42,12 +43,12 @@ export function renderSport(root) {
   const fileInput = el('input', { type: 'file', accept: '.gpx', hidden: 'true' });
   fileInput.addEventListener('change', onGpxFile);
   const menu = el('div', { class: 'sp-add-menu hidden', role: 'menu' }, [
-    el('button', { type: 'button', class: 'sp-add-item', role: 'menuitem', onclick: () => { closeMenu(); fileInput.click(); }, html: '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg><span>Importer un GPX</span>' }),
-    el('button', { type: 'button', class: 'sp-add-item', role: 'menuitem', onclick: () => { closeMenu(); openManualActivity(); }, html: iconHtml('pencil') + '<span>Saisie manuelle</span>' }),
-    el('button', { type: 'button', class: 'sp-add-item', role: 'menuitem', onclick: () => { closeMenu(); openSeance(); }, html: iconHtml('bolt') + '<span>Séance (autre sport)</span>' })
+    el('button', { type: 'button', class: 'sp-add-item', role: 'menuitem', onclick: () => { closeMenu(); fileInput.click(); }, html: '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg><span>Course : importer un GPX</span>' }),
+    el('button', { type: 'button', class: 'sp-add-item', role: 'menuitem', onclick: () => { closeMenu(); openManualActivity(); }, html: iconHtml('pencil') + '<span>Course : saisie à la main</span>' }),
+    el('button', { type: 'button', class: 'sp-add-item', role: 'menuitem', onclick: () => { closeMenu(); openSeance(); }, html: iconHtml('bolt') + '<span>Autre sport : saisir une séance</span>' })
   ]);
-  const addBtn = el('button', { type: 'button', class: 'btn-gpx', 'aria-haspopup': 'menu', 'aria-expanded': 'false', title: 'Ajouter une sortie' });
-  addBtn.innerHTML = `<span style="font-size:1.15rem;font-weight:700;line-height:1;">+</span><span>Sortie</span>`;
+  const addBtn = el('button', { type: 'button', class: 'btn-gpx', 'aria-haspopup': 'menu', 'aria-expanded': 'false', title: 'Ajouter une séance' });
+  addBtn.innerHTML = `<span style="font-size:1.15rem;font-weight:700;line-height:1;">+</span><span>Séance</span>`;
   const onDoc = (e) => { if (!addWrap.contains(e.target)) closeMenu(); };
   function closeMenu() { menu.classList.add('hidden'); addBtn.setAttribute('aria-expanded', 'false'); document.removeEventListener('pointerdown', onDoc, true); }
   addBtn.addEventListener('click', () => {
@@ -76,8 +77,8 @@ export function renderSport(root) {
   if (State.activities.length === 0) {
     const empty = el('div', { class: 'card center', style: 'padding:40px; text-align:center;', html: `
       <div class="text-2xl mb-2">${iconHtml('peak')}</div>
-      <h3 class="mb-2">Aucune sortie</h3>
-      <div class="dim text-sm">Utilise « + Sortie » en haut pour importer un GPX ou saisir ta sortie.</div>
+      <h3 class="mb-2">Aucune séance</h3>
+      <div class="dim text-sm">Utilise « + Séance » en haut pour importer un GPX, saisir une course ou une séance d'un autre sport.</div>
     `});
     page.appendChild(empty);
     root.appendChild(page);
@@ -153,8 +154,20 @@ export function renderSport(root) {
   }
 
   // History : un dépliant par mois
-  page.appendChild(el('h3', { class: 'mb-2' }, `Historique (${State.activities.length})`));
-  const sortedActs = [...State.activities].sort((a, b) => b.date.localeCompare(a.date));
+  // E7 L5 (R20) : onglets par sport (« Tous » + un onglet par sport pratiqué) ; l'historique ne montre que le sport choisi.
+  const sportIds = [...new Set(State.activities.map(a => a.sport || 'course'))];
+  if (State._sportTab && State._sportTab !== 'all' && !sportIds.includes(State._sportTab)) State._sportTab = 'all';
+  const tab = State._sportTab || 'all';
+  const shownActs = tab === 'all' ? State.activities : State.activities.filter(a => (a.sport || 'course') === tab);
+  page.appendChild(el('h3', { class: 'mb-2' }, `Historique (${shownActs.length})`));
+  if (sportIds.length > 1) {
+    const bar = el('div', { class: 'flex gap-2 mb-2', role: 'tablist', style: 'flex-wrap:wrap;' });
+    for (const [id, label] of [['all', 'Tous'], ...sportIds.map(i => [i, seanceLabel(i)])]) {
+      bar.appendChild(el('button', { type: 'button', role: 'tab', class: 'btn sp-tab', 'aria-selected': String(id === tab), onclick: () => { State._sportTab = id; render(); } }, label));
+    }
+    page.appendChild(bar);
+  }
+  const sortedActs = [...shownActs].sort((a, b) => b.date.localeCompare(a.date));
   const months = [];
   for (const a of sortedActs) {
     const ym = a.date.slice(0, 7);
@@ -172,7 +185,7 @@ export function renderSport(root) {
     const group = el('div', { class: 'month-group' });
     const head = el('button', { class: 'month-head', 'aria-expanded': String(open) });
     head.innerHTML = `<span class="month-name">${monthName.charAt(0).toUpperCase() + monthName.slice(1)}</span>
-      <span class="dim text-xs">${m.acts.length} sortie${m.acts.length > 1 ? 's' : ''} · ${km} km</span>
+      <span class="dim text-xs">${m.acts.length} séance${m.acts.length > 1 ? 's' : ''}${km ? ` · ${km} km` : ''}</span>
       <span class="month-chev">${open ? '▴' : '▾'}</span>`;
     const body = el('div', { class: 'flex col gap-2 month-body' + (open ? '' : ' hidden') });
     for (const a of m.acts) {
@@ -440,9 +453,11 @@ async function buildPlanCard(box) {
   // D47 : la semaine en cours est modifiable tant qu'aucun plan n'est enregistré pour elle et qu'aucune activité n'est saisie ; sinon lecture seule.
   const drafts = State._planDrafts || (State._planDrafts = {});
   const ensure = (wk, planned) => { if (drafts[wk]?.monday !== wk) drafts[wk] = { monday: wk, planned: { ...planned } }; return drafts[wk]; };
-  if (!cur.editable) delete drafts[cur.monday];
+  const rev = State._revision && State._revision.monday === cur.monday && !cur.editable ? State._revision : null;   // E7 L5b (R17) : révision justifiée en cours
+  if (State._revision && !rev) State._revision = null;
+  if (!cur.editable && !rev) delete drafts[cur.monday];
   const dNext = ensure(nxt.monday, nxt.planned);
-  const dCur = cur.editable ? ensure(cur.monday, cur.planned) : null;
+  const dCur = cur.editable || rev ? ensure(cur.monday, cur.planned) : null;
   const done = {};
   for (const a of State.activities) {
     if (weekKey(new Date(a.date)) !== weekKey()) continue;
@@ -470,9 +485,11 @@ async function buildPlanCard(box) {
   const sameNext = JSON.stringify(dNext.planned) === JSON.stringify(nxt.planned) && nxt.source === 'stored';
   box.innerHTML = `
     <div style="font-weight:600;" class="mb-1">Plan de séances</div>
-    ${dCur
+    ${rev
+      ? `<div class="dim text-xs mb-1">Cette semaine : modification justifiée (${escapeHtml(REASON_LABELS[rev.reason] || rev.reason)}). Les séances déjà faites restent comptées ; seules les séances restantes changent.</div>${editor(cur.monday, dCur, false).replace('class="btn-gpx pl-save mt-2"', 'class="btn-gpx pl-rev-save mt-2"').replace('>Enregistrer le plan<', '>Enregistrer la modification<')}<button class="btn ghost sm pl-rev-cancel mt-1" type="button">Annuler</button>`
+      : dCur
       ? `<div class="dim text-xs mb-1">Cette semaine (modifiable jusqu'au premier enregistrement ou à la première activité)</div>${editor(cur.monday, dCur, false)}`
-      : `<div class="dim text-xs mb-1">Cette semaine (verrouillé)</div>${curRows}`}
+      : `<div class="dim text-xs mb-1">Cette semaine (verrouillé)</div>${curRows}<button class="btn ghost sm pl-rev-open mt-1" type="button">Modifier pour une raison valable</button>`}
     <div class="dim text-xs mb-1 mt-3">Semaine du ${formatDate(nxt.monday)}${nxt.source === 'stored' ? '' : ' (proposé : même plan que la semaine précédente)'}</div>
     ${editor(nxt.monday, dNext, sameNext)}`;
   enhanceSelects(box, { title: 'Ajouter un sport', skipEmpty: true });
@@ -481,6 +498,19 @@ async function buildPlanCard(box) {
   box.querySelectorAll('.pl-step').forEach(b => b.addEventListener('click', () => apply(b.dataset.w, planStep(drafts[b.dataset.w].planned, b.dataset.s, Number(b.dataset.d)))));
   box.querySelectorAll('.pl-del').forEach(b => b.addEventListener('click', () => apply(b.dataset.w, planRemove(drafts[b.dataset.w].planned, b.dataset.s))));
   box.querySelectorAll('.pl-add').forEach(s => s.addEventListener('change', (e) => { if (e.target.value) apply(s.dataset.w, planAdd(drafts[s.dataset.w].planned, e.target.value, catalog)); }));
+  box.querySelector('.pl-rev-open')?.addEventListener('click', async () => {
+    const reason = await pickOption({ title: 'Pourquoi modifier le plan ?', options: REVISION_REASONS.map(v => ({ value: v, label: REASON_LABELS[v] })) });
+    if (!reason) return;
+    State._revision = { monday: cur.monday, reason }; delete drafts[cur.monday]; buildPlanCard(box);
+  });
+  box.querySelector('.pl-rev-cancel')?.addEventListener('click', () => { State._revision = null; delete drafts[cur.monday]; buildPlanCard(box); });
+  box.querySelector('.pl-rev-save')?.addEventListener('click', async (e) => {
+    e.target.disabled = true;
+    const r = await savePlanRevision(catalog, cur.monday, drafts[cur.monday].planned, todayMonday, State._revision.reason);
+    if (!r.ok) { err(cur.monday, r.reason === 'done' ? `Impossible : tu as déjà fait plus de séances que prévu (${(r.problems || []).map(i => catalog.get(i)?.label?.fr || i).join(', ')}).` : 'Modification non enregistrée.'); e.target.disabled = false; return; }
+    showToast({ type: 'xp', title: 'Plan modifié', text: REASON_LABELS[State._revision.reason] }, 3000);
+    State._revision = null; delete drafts[cur.monday]; buildPlanCard(box);
+  });
   box.querySelectorAll('.pl-save').forEach(btn => btn.addEventListener('click', async (e) => {
     const wk = btn.dataset.w;
     e.target.disabled = true;

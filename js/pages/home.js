@@ -66,11 +66,11 @@ export function renderHome(root) {
   if (nextExam && deadlineOn()) {
     const yearPct = Math.round(computeYearProgress(nextExam.date) * 100);
     const urg = nextExam.days < 30 ? 'var(--danger)' : nextExam.days < 90 ? 'var(--accent-warm)' : nextExam.days < 180 ? 'var(--amber)' : 'var(--gold)';
-    const exCard = card('hm-exam hm-tap', 'Échéance', `${iconHtml(nextExam.icon || 'calendar')} ${escapeHtml(nextExam.short || nextExam.name)}`,
+    const exCard = card('hm-exam hm-tap', 'Échéance', `<span class="hm-chip">${iconHtml(nextExam.icon || 'calendar')} ${escapeHtml(nextExam.short || nextExam.name)}</span>`,
       `<span style="color:var(--accent)">${yearPct}</span><span class="hm-of"> %</span>`, yearPct / 100,
-      `<span style="color:${urg};font-weight:700">J-${nextExam.days}</span> avant échéance`,
+      `<span class="hm-jx">J-${nextExam.days}</span> avant échéance`,
       nextExam.endDate ? new Date(nextExam.date + 'T00:00:00').getDate() + ' – ' + formatDate(nextExam.endDate) : formatDate(nextExam.date));
-    exCard.setAttribute('role', 'button'); exCard.tabIndex = 0;
+    exCard.style.setProperty('--u', urg); exCard.setAttribute('role', 'button'); exCard.tabIndex = 0;
     exCard.addEventListener('click', () => openEcheances(() => render()));
     blocks.push(exCard);
   } else if (deadlineOn()) {   // aucune échéance à venir : carte d'ajout, pour en créer une

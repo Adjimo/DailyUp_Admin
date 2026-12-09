@@ -44,6 +44,7 @@ const NEW_PAGES = [
   { key: 'formation', type: 'formation', icon: 'books', title: 'Ta formation', text: '' },
   { key: 'sportNew', type: 'sportNew', icon: 'run', title: 'Veux-tu suivre ton sport ?', text: '' },
   { key: 'apercu', type: 'apercu', icon: 'chart', title: 'Ton aperçu', text: '' },
+  { key: 'calendar', type: 'calendar', icon: 'calendar', title: 'Ton calendrier', text: 'Choisis ta zone de vacances (A, B ou C) ou tes semestres. Tu pourras le changer dans Options tant que tu n’as pas de données.' },   // E7 L3 (R13)
   page('gamify'),
   page('hours'),
   { ...page('workPct'), title: 'Ton rythme de travail', text: 'Quelle part de ton temps libre veux-tu consacrer au travail ? Le point de départ est une estimation pour ta formation.' },
@@ -163,6 +164,12 @@ async function runOnboarding() {
       input.addEventListener('input', () => { pctTouched = true; draft.workPct = +input.value; out.textContent = draft.workPct + ' %'; upd(); });
       upd();
       return el('div', {}, [out, input, est, el('div', { class: 'ob-actions' }, [el('button', { class: 'btn primary', onclick: next }, 'Suivant')])]);
+    }
+    if (pg.type === 'calendar') {   // E7 L3 : la page ouvre l'écran « Calendrier » existant (une seule écriture, par lui) ; on peut passer sans choisir
+      const state = el('div', { class: 'pl-hint', 'data-ob-calendar-state': '1' }, 'Sans choix, un calendrier par défaut est utilisé.');
+      const done = () => { state.textContent = 'Calendrier enregistré.'; };   // appelé par l'écran « Calendrier » seulement après une écriture réussie
+      const skip = nextButton(true); skip.classList.replace('primary', 'ghost');
+      return el('div', {}, [state, el('button', { type: 'button', class: 'btn full ob-big-btn primary', 'data-ob-calendar': '1', onclick: () => import('./calendar-choice.js').then(m => m.openCalendarChoice(done)) }, 'Choisir mon calendrier'), el('div', { class: 'ob-actions' }, [skip])]);
     }
     if (pg.type === 'formation') {
       const btn = nextButton(formationReady(choice));

@@ -42,7 +42,7 @@ function paint(card, { hist, cfg }, ctl) {
   ].filter(Boolean)));
 
   if (!last) {
-    card.appendChild(el('div', { class: 'dim text-sm' }, 'Premier calcul le ' + formatDate(addDays(mondayOf(cfg.start), 7)) + ', une fois la semaine terminée.'));
+    card.appendChild(el('div', { class: 'dim text-sm hm-first' }, 'Premier calcul le ' + formatDate(addDays(mondayOf(cfg.start), 7)) + ', une fois la semaine terminée.'));
     return;
   }
 

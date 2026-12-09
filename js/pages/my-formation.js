@@ -6,6 +6,7 @@ import { iconHtml } from '../ui/icons.js';
 import { loadMyFormation, screenModel, MSG } from '../features/my-formation.js';
 import { changeFormation, cancelChange, CMSG } from '../features/my-formation-change.js';
 import { formationStep, newChoiceState, formationReady } from './onboarding-steps.js';
+import { openCustomFormation } from './custom-formation.js';
 
 const block = (title, r, texts) => el('div', { class: 'mf-block', 'data-mf-block': r.state }, [
   el('div', { class: 'cs-hint' }, title),
@@ -30,7 +31,7 @@ export function changePanel({ state = newChoiceState(), onDone } = {}) {
     if (!r.ok) { say(r.text); return false; }
     onDone?.(r.text);
   } }, 'Confirmer le changement');
-  const step = formationStep(state, () => { armed = false; confirm.textContent = 'Confirmer le changement'; msg.hidden = true; });
+  const step = formationStep(state, () => { armed = false; confirm.textContent = 'Confirmer le changement'; msg.hidden = true; }, { onCustom: () => openCustomFormation({ onDone }) });
   node.append(step, confirm, msg);
   return node;
 }
@@ -46,9 +47,10 @@ export function renderMyFormation(holder) {
     if (note) nodes.push(el('div', { class: 'pl-note', role: 'status', 'data-mf-note': '1' }, note));
     if (s.current) nodes.push(block(t.current, s.current, t));
     if (s.upcoming) nodes.push(block(t.upcoming, s.upcoming, t)); else nodes.push(el('div', { class: 'cs-hint', 'data-mf-none': '1' }, t.noUpcoming));
-    if (s.epochs.length) {
+    const pastRows = s.epochs.filter((r) => r.state === 'past'); // D178 : la formation en cours et celle à venir sont déjà affichées au-dessus
+    if (pastRows.length) {
       nodes.push(el('div', { class: 'cs-hint mt-3' }, t.history));
-      for (const r of s.epochs) nodes.push(block(r.state === 'past' ? 'Terminée' : r.state === 'current' ? t.current : t.upcoming, r, t));
+      for (const r of pastRows) nodes.push(block(r.state === 'past' ? 'Terminée' : r.state === 'current' ? t.current : t.upcoming, r, t));
     }
     const done = (text) => { note = text; paint(); };
     const slot = el('div', {});
@@ -66,7 +68,8 @@ export function renderMyFormation(holder) {
     if (view.limitReached && !view.upcoming) nodes.push(el('div', { class: 'pl-note', 'data-mf-limit': '1' }, MSG.LIMIT));
     else {
       const open = el('button', { type: 'button', class: 'btn ghost full mt-3', 'data-mf-change': '1', onclick: () => { slot.replaceChildren(changePanel({ onDone: done })); open.hidden = true; } }, view.upcoming ? 'Remplacer le changement prévu' : 'Changer de formation');
-      nodes.push(open, slot);
+      const custom = el('button', { type: 'button', class: 'btn ghost full mt-3', 'data-mf-custom': '1', onclick: () => { openCustomFormation({ onDone: done }); } }, 'Créer / modifier sur mesure');   // L8.3
+      nodes.push(open, slot, custom);
     }
     body.replaceChildren(...nodes);
   };

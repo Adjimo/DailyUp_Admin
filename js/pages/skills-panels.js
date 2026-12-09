@@ -6,7 +6,8 @@ import { CARACS, activeCaracs, projectCurrentWeek } from '../features/caracs.js'
 import { SUBJECTS, formatHours, formatMinutes } from '../features/work.js';
 import { CATEGORY_LABEL } from '../features/competences.js';
 import { gamifyOn } from '../features/prefs.js';
-import { el } from '../ui/helpers.js';
+import { el, escapeHtml } from '../ui/helpers.js';
+import { workEntryMeta } from '../features/todo-subjects.js';
 import { COLORS, iconHtml } from '../ui/icons.js';
 
 // Icônes des sous-matières : les mêmes que les anciennes cartes de quêtes hebdo.
@@ -35,15 +36,22 @@ function ratioOf(info) {
   return info.goal > 0 ? (info.value || 0) / info.goal * 100 : 0;
 }
 
+// D157 (D141d) : « Sorties » seulement pour la course ; un plan sans course (danse, yoga, natation…) ou mêlant d'autres sports dit « Séances ». Libellé seul : aucun calcul touché.
+export function volumeLabel(info) {
+  const ks = Object.keys(info?.bySport || {});
+  return ks.length && !(ks.length === 1 && ks[0] === 'course') ? 'Séances' : LABEL.volume;
+}
+const nameOf = (c) => c.key === 'volume' ? volumeLabel(c.info) : (LABEL[c.key] || c.key);
+
 function partEl(c) {
   const ok = c.score != null && c.share > 0, ratio = ratioOf(c.info);
   const row = el('div', { class: 'hn-part' + (ok ? '' : ' off') + (ok && ratio >= 100 ? ' full' : '') });
-  const parts = c.info?.parts?.length > 1   // Verbe : Anglais / Français (temps travaillé)
-    ? `<div class="hn-sub">${c.info.parts.map(p => `${SUBJECTS[p.key]?.label || p.key} <b>${formatMinutes(p.minutes)}</b>`).join('<i>·</i>')}</div>` : '';
+  const parts = c.info?.parts?.length > 1   // Verbe : Anglais / Français (temps travaillé) ; D181 : nom de la matière de l'époque (ou archivée), jamais l'identifiant
+    ? `<div class="hn-sub">${c.info.parts.map(p => `${escapeHtml(workEntryMeta(p.key, SUBJECTS).label)} <b>${formatMinutes(p.minutes)}</b>`).join('<i>·</i>')}</div>` : '';
   row.innerHTML = `
     <div class="hn-line">
       <span class="hn-pico">${iconHtml(PICON[c.key] || 'target')}</span>
-      <span class="hn-name">${LABEL[c.key] || c.key}</span>
+      <span class="hn-name">${nameOf(c)}</span>
       <span class="hn-pct">${ok ? Math.round(Math.min(ratio, 999)) + '%' : ''}</span>
     </div>
     <div class="hn-bar"><div class="hn-fill" style="width:${Math.max(0, Math.min(100, ratio))}%"></div></div>
@@ -56,7 +64,9 @@ export async function renderCaracPanels(root, extras = {}) {
   root.classList.toggle('no-note', !gamifyOn());   // sans gamification : pas de note, barres seules
   const proj = await projectCurrentWeek();
   const shown = new Set(activeCaracs().map(x => x.id));
-  for (const id of ORDER.filter(x => shown.has(x))) {
+  // D180 : les compétences hors de l'ancien ordre (formation choisie, sur mesure) suivent, dans l'ordre de l'époque ; avant, elles n'étaient pas affichées.
+  const ids = [...ORDER.filter(x => shown.has(x)), ...activeCaracs().map(x => x.id).filter(x => !ORDER.includes(x))];
+  for (const id of ids) {
     const c = CARACS.find(x => x.id === id), p = proj[id];
     const dd = Math.round(p.projected * 10) / 10 - Math.round(p.current * 10) / 10;   // même arrondi que l'affichage
     const delta = dd > 0.04 ? `<span class="hn-delta up">${iconHtml('up')}+${f1(dd)}</span>` : dd < -0.04 ? `<span class="hn-delta down">${iconHtml('down')}${f1(dd)}</span>` : '<span class="hn-delta eq">=</span>';

@@ -8,10 +8,10 @@ import { loadRecur, newRecurId, saveRecur, weekParity } from '../features/todo-r
 import { todayKey } from '../core/dates.js';
 import { mondayOf, parseKey } from '../core/calendar.js';
 import { addBtn, el } from '../ui/helpers.js';
-import { SUBJ_ICON, iconHtml, subjClass } from '../ui/icons.js';
+import { iconHtml, subjClass, subjectIconName } from '../ui/icons.js';
 import { askConfirm } from '../ui/sheet.js';
 
-const subjIcon = (id) => `<span class="${subjClass(id)}">${iconHtml(SUBJ_ICON[id] || 'book')}</span>`;
+const subjIcon = (id) => `<span class="${subjClass(id)}">${iconHtml(subjectIconName(id))}</span>`;
 const DAY_SHORT = ['L', 'M', 'M', 'J', 'V', 'S', 'D'];
 
 const stepper = (value, onChange, { min = 1, max = 99, fmt = String } = {}) => el('div', { class: 'cy-step' }, [

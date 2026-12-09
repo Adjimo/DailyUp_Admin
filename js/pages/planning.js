@@ -167,9 +167,6 @@ async function buildPlanning(root, rerender) {
   }
   root.appendChild(dayList(week.days[view.day], week.mode, (ev) => (ev.type === 'joker' ? openJoker(week, goals, rerender, ev) : ev.type === 'echeance' ? openExam(State.exams.find(x => x.id === ev.examId), rerender) : openEditor(ev, week, rerender))));
   root.appendChild(addBtn('Ajouter un créneau', () => openEditor(null, week, rerender), 'pl-add'));
-  root.appendChild(el('button', { type: 'button', class: 'btn ghost sm pl-tt-btn', 'data-open-timetable': '1', onclick: () => import('./timetable-list.js').then(m => m.openTimetable(rerender)) }, 'Voir l’emploi du temps'));   // E5.6d : lecture seule
-  root.appendChild(el('button', { type: 'button', class: 'btn ghost sm pl-tt-btn', 'data-open-calendar': '1', onclick: () => import('./calendar-choice.js').then(m => m.openCalendarChoice(rerender)) }, 'Choisir le calendrier'));   // E5.6f-2 : bouton provisoire (D96)
-  root.appendChild(el('button', { type: 'button', class: 'btn ghost sm pl-tt-btn', 'data-open-formations': '1', onclick: () => import('./formation-search.js').then(m => m.openFormationSearch()) }, 'Explorer les formations'));   // E6.3 : bouton provisoire (comme D81)
   if (isCurrentWeek(week.monday) && jokers.length < JOKERS_PER_WEEK && jokerChoices(week).length) {
     root.appendChild(el('button', { type: 'button', class: 'add-btn pl-add pl-joker-btn', onclick: () => openJoker(week, goals, rerender) }, [el('span', { class: 'add-plus', html: iconHtml('star') }), ' '+L.dayOffUse]));
   }

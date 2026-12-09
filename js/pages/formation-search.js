@@ -47,7 +47,9 @@ export function openFormationSearch(opts = {}) {
     results.replaceChildren(...r.items.map((f) => el('button', { type: 'button', class: 'pl-card pl-tap fm-item', 'data-fm-item': f.id, onclick: () => showPreview(f.id) }, [el('div', { class: 'pl-body' }, [el('div', { class: 'pl-title' }, f.label), el('div', { class: 'pl-meta' }, f.categoryLabel)])])));
   };
 
-  const draw = () => host.replaceChildren(el('label', { class: 'pl-field' }, [el('span', {}, 'Rechercher'), input]), el('label', { class: 'pl-field' }, [el('span', {}, 'Catégorie'), enhanceSelect(select, { title: 'Catégorie de formation' })]), count, results);
+  // L8.3 : lien « sur mesure » (seulement quand l'appelant sait l'ouvrir : `opts.onCustom`) ; absent du tutoriel d'un profil neuf.
+  const custom = typeof opts.onCustom === 'function' ? el('button', { type: 'button', class: 'btn ghost full fm-custom', 'data-fm-custom': '1', onclick: () => opts.onCustom() }, 'Pas dans la liste ? Crée ta formation sur mesure') : null;
+  const draw = () => host.replaceChildren(el('label', { class: 'pl-field' }, [el('span', {}, 'Rechercher'), input]), el('label', { class: 'pl-field' }, [el('span', {}, 'Catégorie'), enhanceSelect(select, { title: 'Catégorie de formation' })]), ...(custom ? [custom] : []), count, results);
 
   const showPreview = async (id) => {
     let pv = null;
