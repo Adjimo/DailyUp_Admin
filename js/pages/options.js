@@ -9,6 +9,7 @@ import { hoursEditor } from './hours-editor.js';
 import { loadAll } from '../features/seed.js';
 import { DEFAULT_HOURS, loadPrefs, prefsNow, savePrefs } from '../features/prefs.js';
 import { startOnboarding } from './onboarding.js';
+import { renderMySports } from './my-sports.js';
 import { renderMyFormation } from './my-formation.js';
 import { recomputeCaracs } from '../features/caracs.js';
 import { APP_VERSION, IS_ADMIN } from '../core/state.js';
@@ -31,7 +32,15 @@ export function renderOptions(root) {
   const [hoursHolder, goalsHolder, profileHolder, formationHolder, remindersHolder] = holders;
   // 1. Ma formation : la formation puis ses objectifs (part du temps libre, répartition par matière).
   const formationFold = fold('star', 'Ma formation', null, { 'data-opt-formation': '1' });
+  const sportsHolder = el('div', { 'data-my-sports': '1' });
+  const sportsSec = el('div', {});
   formationFold.appendChild(el('div', { class: 'cs-card' }, [formationHolder, sub('Objectifs'), goalsHolder]));
+  formationFold.lastChild.appendChild(sportsSec);
+  loadPrefs().then(() => {   // D194 : « Mes sports », seulement si le sport est activé
+    if (!prefsNow().sport) return;
+    sportsSec.append(sub('Mes sports'), sportsHolder);
+    return renderMySports(sportsHolder);
+  }).catch(err => console.error('Mes sports', err));
   page.appendChild(formationFold);
   // 2. Mon rythme : calendrier, emploi du temps, horaires (E7 L3 : calendrier et emploi du temps s'ouvrent d'ici).
   const rerenderHere = () => navigate('options');

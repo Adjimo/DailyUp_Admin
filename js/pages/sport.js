@@ -14,7 +14,7 @@ import { SPORT_TYPES, isRunActivity } from '../features/schedule.js';
 import { loadAll } from '../features/seed.js';
 import { loadMapLibre } from '../features/map-loader.js';
 import { getSportCatalog } from '../features/sports.js';
-import { MAX_PER_SPORT, REVISION_REASONS, planAdd, planRemove, planStep, savePlanForWeek, savePlanRevision, userSports, weekPlansView } from '../features/plan-edit.js';
+import { applySports, hiddenSports, loadSportPlans, MAX_PER_SPORT, REVISION_REASONS, planAdd, planRemove, planStep, savePlanForWeek, savePlanRevision, userSports, weekPlansView } from '../features/plan-edit.js';
 import * as model from '../features/model.js';
 import { buildSeance, checkSeance, removeSeance, saveSeance, seanceFields, seanceSports, seanceSummary, updateSeance } from '../features/seance.js';
 import { runsGoalFor } from '../features/weekly-goals.js';
@@ -35,20 +35,23 @@ export async function prefetchSport() {
   try {   // D189 (S2) : sports du profil, connus avant l'affichage (un dépliant par sport choisi, même vide)
     const todayMonday = todayKey(startOfWeek()), mdl = await model.getModel(), epoch = model.epochAt(mdl, todayMonday);
     const v = await weekPlansView(epoch, todayMonday, null, State.activities);
-    State._userSports = userSports(epoch, v.current.planned, v.next.planned);
+    State._userSports = applySports(userSports(epoch, v.current.planned, v.next.planned), v.plans);
+    State._hiddenSports = hiddenSports(v.plans);
   } catch (e) { State._userSports = null; }
   try { State._sportCatalog = await getSportCatalog(); } catch (e) { State._sportCatalog = null; }   // E4.3 : libellés des séances (absent = repli sur l'id du sport)
 }
 
 export function renderSport(root) {
+  const hidden = State._hiddenSports || new Set();   // D194 : sports retirés (séances gardées, non affichées)
+  const shown = State.activities.filter(a => !hidden.has(a.sport || 'course'));
   const page = el('div', { class: 'page' });
   const title = el('div', { class: 'page-title' }, [el('h1', {}, 'Sport')]);
   // Un seul bouton « + Sortie » : un petit menu propose l'import d'un GPX ou la saisie manuelle.
   const fileInput = el('input', { type: 'file', accept: '.gpx', hidden: 'true' });
   fileInput.addEventListener('change', onGpxFile);
   const menu = el('div', { class: 'sp-add-menu hidden', role: 'menu' }, [
-    el('button', { type: 'button', class: 'sp-add-item', role: 'menuitem', onclick: () => { closeMenu(); fileInput.click(); }, html: '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg><span>Course : importer un GPX</span>' }),
-    el('button', { type: 'button', class: 'sp-add-item', role: 'menuitem', onclick: () => { closeMenu(); openManualActivity(); }, html: iconHtml('pencil') + '<span>Course : saisie à la main</span>' }),
+    ...(hidden.has('course') ? [] : [el('button', { type: 'button', class: 'sp-add-item', role: 'menuitem', onclick: () => { closeMenu(); fileInput.click(); }, html: '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg><span>Course : importer un GPX</span>' }),
+    el('button', { type: 'button', class: 'sp-add-item', role: 'menuitem', onclick: () => { closeMenu(); openManualActivity(); }, html: iconHtml('pencil') + '<span>Course : saisie à la main</span>' })]),
     el('button', { type: 'button', class: 'sp-add-item', role: 'menuitem', onclick: () => { closeMenu(); openSeance(); }, html: iconHtml('bolt') + '<span>Autre sport : saisir une séance</span>' })
   ]);
   const addBtn = el('button', { type: 'button', class: 'btn-gpx', 'aria-haspopup': 'menu', 'aria-expanded': 'false', title: 'Ajouter une séance' });
@@ -68,15 +71,15 @@ export function renderSport(root) {
   const planBox = el('div', { class: 'card mb-3 sp-plan' });
   page.appendChild(planBox);
   buildPlanCard(planBox).catch(err => { console.error('Plan failed', err); planBox.remove(); });
-  if (State.activities.length === 0) {
+  if (shown.length === 0) {
     const empty = el('div', { class: 'card center', style: 'padding:40px; text-align:center;', html: `
       <div class="text-2xl mb-2">${iconHtml('peak')}</div>
       <h3 class="mb-2">Aucune séance</h3>
       <div class="dim text-sm">Utilise « + Séance » en haut pour importer un GPX, saisir une course ou une séance d'un autre sport.</div>
     `});
     page.appendChild(empty);
-  } else if (!State.currentActivity) State.currentActivity = [...State.activities].sort((a, b) => b.date.localeCompare(a.date))[0];   // par défaut : la dernière sortie
-  const sel = State.activities.length ? State.currentActivity : null;
+  } else if (!State.currentActivity || hidden.has(State.currentActivity.sport || 'course')) State.currentActivity = [...shown].sort((a, b) => b.date.localeCompare(a.date))[0];   // par défaut : la dernière sortie
+  const sel = shown.length ? State.currentActivity : null;
 
   // D189 (S1) : la carte et la fiche de la séance choisie se rangent DANS le dépliant de SON sport (une course ne s'affiche plus au-dessus de tout).
   const selNodes = [];
@@ -139,7 +142,7 @@ export function renderSport(root) {
 
   // D187 (R28, partie 2) : un DÉPLIANT PAR SPORT (replié par défaut) ; dedans, la liste des mois (par année, un dépliant d'année seulement s'il y en a plusieurs) ;
   // dans un mois, la liste de ses séances. Rien d'autre (ni distance ni durée ajoutées). Aucune donnée touchée : affichage seul.
-  const sportIds = [...new Set([...(State._userSports || []), ...State.activities.map(a => a.sport || 'course')])];   // D189 (S2) : sports du profil d'abord, même sans séance
+  const sportIds = [...new Set([...(State._userSports || []), ...shown.map(a => a.sport || 'course')])].filter(id => !hidden.has(id));   // D189 (S2) : sports du profil d'abord, même sans séance
   const sportOf = (a) => a.sport || 'course';
   const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
   const open3 = State._histOpen = State._histOpen || {};   // clés : 's:<sport>', 'y:<sport>:<année>', 'm:<sport>:<AAAA-MM>'
@@ -437,12 +440,15 @@ async function buildPlanCard(box) {
     done[sp] = (done[sp] || 0) + 1;
   }
   const lbl = (id) => escapeHtml(catalog.get(id)?.label?.fr || id);
-  const curRows = Object.entries(cur.planned).map(([id, n]) => `<div class="flex between text-sm"><span>${lbl(id)}</span><span class="dim">${done[id] || 0} / ${n}</span></div>`).join('') || '<div class="dim text-xs">Pas de plan annoncé.</div>';
+  State._planChanges = await loadSportPlans();
+  const curRows = Object.entries(cur.planned).map(([id, n]) => `<div class="flex between text-sm"><span>${lbl(id)}${hiddenSports(State._planChanges).has(id) ? ' (retiré lundi)' : ''}</span><span class="dim">${done[id] || 0} / ${n}</span></div>`).join('') || '<div class="dim text-xs">Pas de plan annoncé.</div>';
   // D189 (S4) : l'éditeur ne liste que les sports de SA formation (plus de « + Ajouter un sport ») ; D190 : un sport de la formation reste à 1 au minimum, un ancien sport hors formation peut être retiré (« − » à 1).
   const ep = model.epochAt(mdl, todayMonday);
-  const mine = userSports(ep, cur.planned, nxt.planned, dCur?.planned, dNext.planned);
+  const plansAll = await loadSportPlans(), off = hiddenSports(plansAll);
+  const mine = applySports(userSports(ep, cur.planned, nxt.planned, dCur?.planned, dNext.planned), plansAll);
+  if (rev) for (const id of Object.keys(dCur.planned)) if (!mine.includes(id)) mine.push(id);   // semaine verrouillée : son plan reste entier
   // D190 : les sports de la formation (compétence Sport) sont obligatoires : au moins 1 séance par semaine dans le plan qu'on édite (pas de retrait) ; une semaine sans séance se justifie par un motif.
-  const required = new Set(Object.keys(ep?.sport?.defaultPlan || {}).filter(id => catalog.has(id)));
+  const required = new Set(applySports(Object.keys(ep?.sport?.defaultPlan || {}), plansAll).filter(id => catalog.has(id)));
   for (const d of [dNext, dCur]) if (d) for (const id of required) if (!(d.planned[id] > 0)) d.planned = { ...d.planned, [id]: 1 };
   const editor = (wk, draft, saveDisabled) => {
     const rows = mine.map(id => { const n = draft.planned[id] || 0, floor = required.has(id) ? 1 : 0; return `<div class="flex between" style="align-items:center; margin:4px 0;">
@@ -505,7 +511,7 @@ const seanceLine = (a) => (State._sportCatalog ? seanceSummary(State._sportCatal
 // Fenêtre « Séance » : choix du sport, puis champs de ses métriques (catalogue). `existing` = séance à modifier.
 async function openSeance(existing = null) {
   const catalog = State._sportCatalog || (State._sportCatalog = await getSportCatalog());
-  const sports = seanceSports(catalog);
+  const sports = seanceSports(catalog).filter(s => s.id === existing?.sport || !State._hiddenSports?.has(s.id));
   const overlay = el('div', { class: 'gpx-preview-overlay' });
   const modal = el('div', { class: 'gpx-preview-modal' });
   const today = todayKey(new Date());

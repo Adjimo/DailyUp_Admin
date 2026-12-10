@@ -55,8 +55,9 @@ export function renderStats(root) {
     page.appendChild(bar);
   }
   const workPart = el('div'), sportPart = el('div');
-  const acts = State.activities.filter(a => !isSeanceActivity(a));   // E4.4 : « sorties », km, D+, durée et records = sorties (course, rando) ; les séances d'autres sports sont comptées à part
-  const seances = State.activities.filter(isSeanceActivity);
+  const shown = State.activities.filter(a => !State._hiddenSports?.has(a.sport || 'course'));   // D194 : sports retirés masqués
+  const acts = shown.filter(a => !isSeanceActivity(a));   // E4.4 : « sorties », km, D+, durée et records = sorties (course, rando) ; les séances d'autres sports sont comptées à part
+  const seances = shown.filter(isSeanceActivity);
   const logs = State.workLogs;
 
   // Travail
@@ -115,7 +116,7 @@ export function renderStats(root) {
   // Sport — refonte complète : focus sur les métriques runner
   const totalKm = acts.reduce((s, a) => s + (a.distanceKm || 0), 0);
   const totalDplus = acts.reduce((s, a) => s + (a.elevGain || 0), 0);
-  const totalDur = State.activities.reduce((s, a) => s + (a.duration || 0), 0);   // E7 L6 : temps de TOUTES les séances (course ou autre sport)
+  const totalDur = shown.reduce((s, a) => s + (a.duration || 0), 0);   // E7 L6 : temps de TOUTES les séances (course ou autre sport)
   const runs = acts.length > 0;   // E7 L6 (R21) : km, D+, sorties et records de course seulement pour qui a couru / marché
 
   sportPart.appendChild(el('h3', { class: 'section-h sport', html: iconHtml('run') + ' Sport' }));
@@ -177,7 +178,7 @@ export function renderStats(root) {
     if (rows.length) sportStats.innerHTML = `<h3 class="sub-h mt-4 mb-2">${iconHtml('run')} Par sport</h3><div class="card mb-3">${rows.map(([id, v]) => `<div class="rec-row"><div class="rec-left"><span class="rec-label">${escapeHtml(cat.get(id)?.label?.fr || id)}</span></div><div class="rec-value">${v.n} séance${v.n > 1 ? 's' : ''}${v.d > 0 ? ' · ' + formatDuration(v.d) : ''}</div></div>`).join('')}</div>`;
   }).catch(err => console.error('Stats par sport', err));
   getSportCatalog().then(cat => {
-    const groups = seanceRecordRows(State.records, cat);
+    const groups = seanceRecordRows(State.records, cat).filter(g => !State._hiddenSports?.has(g.sport));
     if (!groups.length) return;
     sportRecs.innerHTML = `<h3 class="sub-h mt-4 mb-2">${iconHtml('trophy')} Records par sport</h3>` + groups.map(g => `
       <div class="card mb-3">

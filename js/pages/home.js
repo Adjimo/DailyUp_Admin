@@ -26,7 +26,8 @@ export function greeting() {
   return 'Bonne nuit';
 }
 
-export function renderHome(root) {
+export async function renderHome(root) {
+  const pending = [];   // D194 : la page n'est posée qu'une fois tous ses blocs remplis
   const p = State.profile;
   if (!p) return;
 
@@ -82,20 +83,21 @@ export function renderHome(root) {
 
   // Caractéristiques hebdomadaires (recalculées à la clôture de chaque semaine)
   const caracsBox = el('div', { class: 'home-radar' });
-  if (gam) { fit.appendChild(caracsBox); renderCaracsCard(caracsBox).catch(err => console.error('Caracs card failed', err)); }
+  if (gam) { fit.appendChild(caracsBox); pending.push(renderCaracsCard(caracsBox).catch(err => console.error('Caracs card failed', err))); }
   else fit.classList.add('no-gam');
 
   // Travail de la semaine : heures saisies / objectif de la semaine (au-dessus des compétences)
   const weekCard = el('div', { class: 'hn-card hm-week' });
   page.appendChild(weekCard);
   if (State._weekWork) { paintWeekWork(weekCard, State._weekWork); State._weekWork = null; }   // données préchargées : posé sans délai
-  else loadWeekWork().then(d => paintWeekWork(weekCard, d)).catch(err => console.error('Week bar failed', err));
+  else pending.push(loadWeekWork().then(d => paintWeekWork(weekCard, d)).catch(err => console.error('Week bar failed', err)));
 
   // Compétences : une carte par caractéristique, sous la toile
   const skills = el('div', { class: 'hebdo-notes home-skills' });
   page.appendChild(el('h3', { class: 'mb-3 mt-4' }, 'Compétences'));
   page.appendChild(skills);
-  renderCaracPanels(skills).catch(err => console.error('Skills failed', err));
+  pending.push(renderCaracPanels(skills).catch(err => console.error('Skills failed', err)));
+  await Promise.all(pending);
 
   root.appendChild(page);
 }
