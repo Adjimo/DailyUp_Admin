@@ -7,6 +7,7 @@ import { renderToday } from '../pages/quests.js';
 import { renderTodoSettings } from '../pages/todo-settings.js';
 import { prefetchSport, renderSport } from '../pages/sport.js';
 import { renderStats } from '../pages/stats.js';
+import { prefetchHiddenSports } from '../features/plan-edit.js';
 import { prefetchCaracs } from '../pages/caracs-card.js';
 
 // ── Navigation ───────────────────────────────────────────────────────────────
@@ -28,6 +29,7 @@ function syncTabs(route) {
 async function prefetchRoute(route) {
   if (route === 'home') await Promise.all([prefetchCaracs(), prefetchWeekWork()]);
   if (route === 'sport') await prefetchSport();
+  if (route === 'stats') await prefetchHiddenSports();
 }
 
 export function navigate(route) {
@@ -73,10 +75,11 @@ export function navigate(route) {
 const PAGES = { home: renderHome, planning: renderPlanning, today: renderToday, todo: renderTodoSettings, sport: renderSport, stats: renderStats, options: renderOptions };
 // Pages dont le contenu se remplit après coup (lectures de données) : on les construit hors écran,
 // puis on les pose d'un seul bloc, pour qu'aucune carte n'apparaisse ni ne se déforme en cours de route.
-const STAGED = new Set(['todo', 'today', 'planning']);
+const STAGED = new Set(['home', 'todo', 'today', 'planning']);
 let renderToken = 0;
 
 async function buildStage(route) {
+  await prefetchRoute(route).catch(() => {});
   const stage = document.createElement('div');
   await PAGES[route](stage);
   return stage;
