@@ -1,6 +1,7 @@
 // Point d'entrée : splash et initialisation
 import { dbGet, dbPut } from './core/db.js';
 import { initTapFeedback } from './ui/tap-feedback.js';
+import { initRangeGuard } from './ui/range-guard.js';
 import { ghostBefore, thresholdLabel } from './core/thresholds.js';
 import { loadThresholds } from './core/thresholds-load.js';
 import { integrateAugustData, maybeAutoBackup, showWeekReportIfDue, startReminderLoop, weeklyXpCheck } from './features/backup.js';
@@ -48,6 +49,7 @@ export function showSplash() {
 }
 
 export async function init() {
+  initRangeGuard();   // D194 : curseurs saisis par leur bouton seulement
   initTapFeedback();      // E7 L1 (R8) : cercle de retour à chaque appui
   hydrateStaticIcons();   // icônes SVG du pack Orion pour les emplacements statiques
   showSplash();
