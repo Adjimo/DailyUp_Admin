@@ -5,7 +5,7 @@
 //   UNE écriture de modèle (`setChosenModel`), faite AVANT le reste ; un refus n'écrit rien et laisse terminer sans choisir de formation.
 // Relançable à tout moment depuis Options (bouton admin) sans toucher aux données d'un profil qui a un historique.
 import { el } from '../ui/helpers.js';
-import { State } from '../core/state.js';
+import { IS_ADMIN, State } from '../core/state.js';
 import { dbGet, dbPut } from '../core/db.js';
 import { iconHtml } from '../ui/icons.js';
 import { navigate } from '../ui/router.js';
@@ -21,7 +21,9 @@ import { hasPrograms, programs } from '../core/timetable.js';
 import { hasHistory } from '../core/calendar-load.js';
 import { disableSeededExams } from '../features/exams.js';
 import { getModel } from '../features/model.js';
-import { resolveChosen, setChosenModel, WORK_PCT_MIN, WORK_PCT_MAX } from '../features/model-edit.js';
+import { resolveChosen, setResolvedModel, WORK_PCT_MIN, WORK_PCT_MAX } from '../features/model-edit.js';
+import { weightItems, applyWeights } from '../features/onboarding-weights.js';
+import { weightsPanel } from './onboarding-weights.js';
 import { sportChoices, checkOnboardingChoice, sportProblems, planTotal } from '../features/onboarding-choice.js';
 import { formationPreview } from '../features/formation-view.js';
 import { previewNode } from './formation-search.js';
@@ -82,11 +84,13 @@ export async function startOnboarding() {
   try { await runOnboarding(); } finally { starting = false; }
 }
 
+// Relance depuis Options (admin) : un profil NEUF refait le vrai tutoriel ; un profil avec historique voit le NOUVEAU tutoriel en APERÇU (rien n'est écrit, ni modèle ni réglages).
 async function runOnboarding() {
   const fresh = await isNewProfile();
+  const preview = !fresh && IS_ADMIN;
   let sportOpts = null;
-  let freshOk = fresh;
-  if (fresh) { try { sportOpts = await sportChoices(); } catch { freshOk = false; } }   // fichier de packs illisible : tutoriel d'avant, modèle intact
+  let freshOk = fresh || preview;
+  if (fresh || preview) { try { sportOpts = await sportChoices(); } catch { freshOk = false; } }   // fichier de packs illisible : tutoriel d'avant, modèle intact
   const pages = freshOk ? onboardingPagesNew() : onboardingPages();
   const cfg = await getCaracSettings();
   const draft = { sport: prefsNow().sport, gamify: prefsNow().gamify, hours: prefsNow().hours || DEFAULT_HOURS(), workPct: cfg.workPct, who: prefsNow().who, name: (State.profile?.name && State.profile.name !== 'Toi') ? State.profile.name : '' };
@@ -98,19 +102,36 @@ async function runOnboarding() {
   document.body.appendChild(overlay);
   if (freshOk) document.body.classList.add('ob-open');   // la fenêtre de recherche de formation passe devant le tutoriel
 
+  // D185 : parts des compétences réglées dans l'Aperçu ; remises à l'exemple dès que la formation ou les spécialités changent.
+  let wState = null;
+  const wKey = () => `${choice.formationId}|${choice.chosen.join(',')}`;
+  const weightsFor = (resolved) => (wState && wState.key === wKey() && wState.items ? wState.items : null);
+  const weightsInit = (resolved) => {
+    if (wState && wState.key === wKey()) return wState;
+    const base = weightItems(resolved);
+    wState = base ? { key: wKey(), base, items: base.map((x) => ({ ...x })) } : null;
+    return wState;
+  };
   const currentChoice = () => ({ formationId: choice.formationId, chosen: [...choice.chosen], sport: { enabled: choice.sportEnabled, plan: { ...choice.sportPlan } } });
   // Profil neuf : contrôle à blanc PUIS l'unique écriture du modèle. Tout refus = rien d'écrit.
   const commitModel = async () => {
     let chk;
     try { chk = await checkOnboardingChoice(currentChoice(), { start: cfg.start }); } catch { return { ok: false, problems: [REFUSALS.unknown] }; }
     if (!chk.ok) return { ok: false, problems: chk.problems };
-    const r = await setChosenModel(choice.formationId, { chosen: chk.opts.chosen, sport: chk.opts.sport, workPct: draft.workPct });
+    // D185 : même écriture qu'avant (résolution puis UNE écriture), avec les parts réglées dans l'Aperçu ; parts non touchées = variante identique.
+    const rr = await resolveChosen(choice.formationId, chk.opts.chosen).catch(() => null);
+    if (!rr || !rr.ok) return { ok: false, problems: [REFUSALS.unknown] };
+    const wk = weightsFor(rr.resolved);
+    const resolved = wk ? applyWeights(rr.resolved, wk) : rr.resolved;
+    if (!resolved) return { ok: false, problems: [REFUSALS.invalid] };
+    const r = await setResolvedModel(resolved, { sport: chk.opts.sport, workPct: draft.workPct });
     return r.ok ? { ok: true } : { ok: false, problems: r.problems && r.problems.length ? r.problems : [REFUSALS[r.reason] || REFUSALS.write] };
   };
 
   const finish = async (withoutModel = false) => {
     if (busy) return;
     busy = true;
+    if (preview) { document.body.classList.remove('ob-open'); overlay.remove(); busy = false; return; }   // aperçu : aucune écriture
     let modelDone = false;
     if (withoutModel && !pctTouched) draft.workPct = cfg.workPct;   // sans formation choisie, la valeur suggérée par la catégorie n'est pas enregistrée
     if (freshOk && !withoutModel) {
@@ -132,7 +153,8 @@ async function runOnboarding() {
     busy = false;
     navigate('home');
   };
-  const next = () => { err = null; return i === pages.length - 1 ? finish() : (i++, paint()); };
+  let animating = false;
+  const next = () => { if (animating) return; err = null; return i === pages.length - 1 ? finish() : (i++, paint(1)); };
   // Point de départ du volume de travail = part de la catégorie de la formation choisie, tant que la personne n'a pas touché au curseur.
   const seedPct = async () => {
     if (pctTouched || !choice.formationId) return;
@@ -152,7 +174,7 @@ async function runOnboarding() {
       el('button', { class: 'btn primary', onclick: () => { draft[pg.key] = true; next(); } }, 'Oui'),
       el('button', { class: 'btn ghost', onclick: () => { draft[pg.key] = false; next(); } }, 'Non')
     ]);
-    if (pg.type === 'hours') return el('div', {}, [hoursEditor(draft.hours), el('div', { class: 'ob-actions' }, [el('button', { class: 'btn primary', onclick: async () => { await savePrefs({ hours: draft.hours }); next(); } }, 'Suivant')])]);
+    if (pg.type === 'hours') return el('div', {}, [hoursEditor(draft.hours), el('div', { class: 'ob-actions' }, [el('button', { class: 'btn primary', onclick: async () => { if (!preview) await savePrefs({ hours: draft.hours }); next(); } }, 'Suivant')])]);
     if (pg.type === 'pct') {
       const out = el('b', { class: 'ob-big' }, draft.workPct + ' %');
       const est = el('small', { class: 'mute', style: 'display:block;min-height:1.4em' }, '');
@@ -169,6 +191,7 @@ async function runOnboarding() {
       const state = el('div', { class: 'pl-hint', 'data-ob-calendar-state': '1' }, 'Sans choix, un calendrier par défaut est utilisé.');
       const done = () => { state.textContent = 'Calendrier enregistré.'; };   // appelé par l'écran « Calendrier » seulement après une écriture réussie
       const skip = nextButton(true); skip.classList.replace('primary', 'ghost');
+      if (preview) return el('div', {}, [el('div', { class: 'pl-hint' }, 'Aperçu : ton calendrier n’est pas modifié.'), el('div', { class: 'ob-actions' }, [nextButton(true)])]);
       return el('div', {}, [state, el('button', { type: 'button', class: 'btn full ob-big-btn primary', 'data-ob-calendar': '1', onclick: () => import('./calendar-choice.js').then(m => m.openCalendarChoice(done)) }, 'Choisir mon calendrier'), el('div', { class: 'ob-actions' }, [skip])]);
     }
     if (pg.type === 'formation') {
@@ -192,12 +215,14 @@ async function runOnboarding() {
         const nodes = [];
         if (!pv) nodes.push(el('div', { class: 'pl-note tt-msg tt-err', role: 'alert', 'data-ob-error': '1' }, 'Cette formation n’est pas disponible pour le moment.'));
         else {
+          const r = await resolveChosen(choice.formationId, choice.chosen).catch(() => null);
+          if (mine !== seq) return;
           if (choice.chosen.length) {   // lycée général : l'aperçu montre les spécialités CHOISIES (tronc + parts égales), pas la liste à choisir
-            const r = await resolveChosen(choice.formationId, choice.chosen).catch(() => null);
-            if (mine !== seq) return;
             if (r && r.ok) { pv.competences = r.resolved.competences.map(c => ({ id: c.id, code: c.code, icon: c.icon, label: c.label, pct: c.pct, subjects: c.subjects.map(x => ({ id: x.id, label: x.label, pct: x.pct })) })); pv.specialties = null; }
           }
           nodes.push(previewNode(pv));
+          const ws = r && r.ok ? weightsInit(r.resolved) : null;
+          if (ws) nodes.push(weightsPanel(ws));
         }
         const n = Object.keys(choice.sportPlan).length;
         nodes.push(el('div', { class: 'pl-hint', 'data-ob-sport-sum': '1' }, choice.sportEnabled ? `Sport : ${n} sport${n > 1 ? 's' : ''}, ${planTotal(choice.sportPlan)} séance${planTotal(choice.sportPlan) > 1 ? 's' : ''} par semaine.` : 'Sport : non suivi.'));
@@ -213,12 +238,14 @@ async function runOnboarding() {
       el('button', { class: 'btn primary', onclick: () => { draft.who = id; next(); } }, `${p.label} · groupe ${p.group}`)));
   };
 
-  const paint = () => {
+  // dir : 1 = Suivant, -1 = Retour, 0 = sans animation. Même mouvement que le changement d'onglet (glissement court + fondu).
+  const paint = (dir = 0) => {
     seq++;
     const pg = pages[i];
-    overlay.replaceChildren(
+    const nodes = [
       el('div', { class: 'ob-dots' }, pages.map((_, k) => el('span', { class: 'ob-dot' + (k === i ? ' on' : '') }))),
       el('div', { class: 'ob-card' }, [
+        ...(preview ? [el('small', { class: 'mute', style: 'display:block' }, 'Aperçu du nouveau tutoriel : rien n’est enregistré')] : []),
         el('div', { class: 'ob-ico', html: iconHtml(pg.icon) }),
         el('h2', {}, pg.title),
         ...(pg.text ? [el('p', { class: 'mute' }, pg.text)] : []),
@@ -226,9 +253,18 @@ async function runOnboarding() {
         ...(err ? [el('div', { class: 'pl-note tt-msg tt-err', role: 'alert', 'data-ob-error': '1', style: 'margin-top:14px' }, err.join(' ')),
           el('button', { type: 'button', class: 'btn ghost full', 'data-ob-skip': '1', style: 'margin-top:10px', onclick: () => { err = null; finish(true); } }, 'Terminer sans choisir de formation')] : [])
       ]),
-      ...(i > 0 ? [el('button', { class: 'btn ghost sm ob-back', onclick: () => { err = null; i--; paint(); } }, 'Retour')] : [])
-    );
-    overlay.scrollTop = 0;   // chaque page s'ouvre en haut (les pages longues défilent)
+      ...(i > 0 ? [el('button', { class: 'btn ghost sm ob-back', onclick: () => { if (animating) return; err = null; i--; paint(-1); } }, 'Retour')] : [])
+    ];
+    const swap = () => { overlay.replaceChildren(...nodes); overlay.scrollTop = 0; };   // chaque page s'ouvre en haut (les pages longues défilent)
+    const old = overlay.querySelector('.ob-card');
+    if (!dir || !old || !old.animate || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) { swap(); return; }
+    animating = true;
+    const out = old.animate([{ opacity: 1, transform: 'translate3d(0,0,0)' }, { opacity: 0, transform: `translate3d(${-dir * 14}px,0,0)` }], { duration: 120, easing: 'cubic-bezier(0.4, 0, 1, 1)', fill: 'forwards' });
+    out.finished.catch(() => {}).then(() => {
+      swap(); animating = false;
+      const inn = overlay.querySelector('.ob-card').animate([{ opacity: 0, transform: `translate3d(${dir * 20}px,0,0)` }, { opacity: 1, transform: 'translate3d(0,0,0)' }], { duration: 280, easing: 'cubic-bezier(0.16, 1, 0.3, 1)', fill: 'both' });
+      inn.finished.then(() => inn.cancel()).catch(() => {});
+    });
   };
   paint();
 }

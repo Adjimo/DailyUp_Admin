@@ -8,7 +8,7 @@ import { modal } from './echeances.js';
 import { getCalendar } from '../core/calendar.js';
 import { hasHistory, applyCalendarPreset } from '../core/calendar-load.js';
 import { customForm } from './calendar-custom.js';
-import { presetChoices, formToOptions, calendarSummary, previewPreset, applyMessage, HISTORY_LOCK_MESSAGE, SOURCE_NOTE } from '../features/calendar-form.js';
+import { presetChoices, regionChoices, formToOptions, calendarSummary, previewPreset, applyMessage, HISTORY_LOCK_MESSAGE, OWN_DATES_HINT } from '../features/calendar-form.js';
 
 export const SAVED_MESSAGE = 'Calendrier enregistré.';
 
@@ -39,15 +39,22 @@ export function openCalendarChoice(rerender, opts = {}) {
     const nodes = [];
     const m = msg(message, failed); if (m) nodes.push(m);
     if (locked) nodes.push(el('div', { class: 'pl-note', 'data-cal-locked': '1', role: 'status' }, HISTORY_LOCK_MESSAGE));
-    nodes.push(el('h3', { class: 'tt-day' }, 'Calendrier actuel'), summaryNode(current(), { current: true }));
+    nodes.push(el('details', { class: 'cal-current', 'data-cal-current': '1' }, [el('summary', { class: 'tt-day' }, 'Calendrier actuel'), summaryNode(current(), { current: true })]));   // D186 : replié par défaut (écran plus léger)
     if (locked === null) nodes.push(el('div', { class: 'pl-hint', 'data-cal-checking': '1' }, 'Vérification de ton profil…'));
     else {
-      nodes.push(el('h3', { class: 'tt-day' }, 'Choisir un calendrier'));
-      nodes.push(el('div', { class: 'pl-list' }, choices.map((z) => el('button', {
+      // D186 : choix par RÉGION ; la zone (A, B, C) en est déduite. Les semestres et le calendrier libre restent en repli, discrets.
+      const byId = Object.fromEntries(choices.map((z) => [z.id, z]));
+      nodes.push(el('h3', { class: 'tt-day' }, 'Ta région'));
+      nodes.push(el('div', { class: 'pl-list' }, regionChoices().map((r) => el('button', {
+        type: 'button', class: 'pl-card pl-tap cal-zone', 'data-cal-region': r.id, 'data-cal-zone': r.zone, ...(locked ? { disabled: 'disabled' } : {}),
+        onclick: () => preview({ ...byId[r.zone], label: `${r.label} · zone ${r.zoneLetter}` })
+      }, [el('div', { class: 'pl-body' }, [el('div', { class: 'pl-title' }, r.label), el('div', { class: 'pl-meta' }, r.hint)]), el('span', { class: 'pl-meta' }, `Zone ${r.zoneLetter}`)]))));
+      nodes.push(el('h3', { class: 'tt-day' }, 'Autre calendrier'));
+      nodes.push(el('div', { class: 'pl-hint' }, OWN_DATES_HINT));
+      nodes.push(el('div', { class: 'pl-list' }, choices.filter((z) => z.kind !== 'zone').map((z) => el('button', {
         type: 'button', class: 'pl-card pl-tap cal-zone', 'data-cal-zone': z.id, ...(locked ? { disabled: 'disabled' } : {}),
         onclick: () => (z.fields.length || z.vacations ? form(z) : preview(z))
-      }, [el('div', { class: 'pl-body' }, [el('div', { class: 'pl-title' }, z.label), el('div', { class: 'pl-meta' }, z.hint)])]))));
-      nodes.push(el('div', { class: 'pl-hint' }, SOURCE_NOTE));
+      }, [el('div', { class: 'pl-body' }, [el('div', { class: 'pl-title' }, z.label)])]))));
     }
     host.replaceChildren(...nodes);
   };

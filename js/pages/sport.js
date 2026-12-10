@@ -24,15 +24,14 @@ import { buildRunsExcuse } from './quests.js';
 import { iconHtml } from '../ui/icons.js';
 import { render } from '../ui/router.js';
 import { askConfirm, enhanceSelects, pickOption } from '../ui/sheet.js';
-const REASON_LABELS = { blessure: 'Blessure', maladie: 'Maladie', indisponible: 'Indisponible cette semaine', autre: 'Autre raison' };   // E7 L5b (R17)
+const REASON_LABELS = { blessure: 'Blessure', maladie: 'Maladie', vacances: 'Vacances', indisponible: 'Indisponible cette semaine', autre: 'Autre' };
+const REVISION_CHOICES = ['blessure', 'maladie', 'vacances', 'autre'];   // D188 : mêmes motifs que « Pas de séance cette semaine ? »   // E7 L5b (R17)
 
 // Une sortie ajoutée, supprimée ou modifiée dans une semaine passée change les caractéristiques : on les recalcule (semaines closes, déterministe).
 const refreshCaracs = () => recomputeCaracs().catch(err => console.error('Caracs failed', err));
 
-// Justification « semaine sans sortie » construite avant l'affichage de la page (évite qu'elle apparaisse après coup).
+// Catalogue des sports préchargé avant l'affichage de la page (D188 : la justification est construite dans le bloc des séances, d'un seul coup).
 export async function prefetchSport() {
-  const q = State.quests.find(x => x.id === 'wq-runs');
-  State._runsCtl = q ? await buildRunsExcuse(q) : null;
   try { State._sportCatalog = await getSportCatalog(); } catch (e) { State._sportCatalog = null; }   // E4.3 : libellés des séances (absent = repli sur l'id du sport)
 }
 
@@ -60,20 +59,10 @@ export function renderSport(root) {
   title.append(addWrap);
   page.appendChild(title);
 
-  // E4.4 : plan de séances par sport (semaine en cours verrouillée, semaine suivante modifiable).
+  // E4.4 / D188 : UN seul bloc « Séances par semaine » (nombre de séances par sport + motif d'une semaine sans séance).
   const planBox = el('div', { class: 'card mb-3 sp-plan' });
   page.appendChild(planBox);
   buildPlanCard(planBox).catch(err => { console.error('Plan failed', err); planBox.remove(); });
-  // E4.4 (D45) : plus de réglage séparé du nombre de sorties (le plan de séances le remplace) ; la justification d'une semaine sans sortie reste ici.
-  const runsQ = State.quests.find(q => q.id === 'wq-runs');
-  if (runsQ) {
-    const exBox = el('div', { class: 'block sp-runs' });
-    exBox.innerHTML = `<div class="block-icon">${iconHtml('run')}</div><div class="block-body"><div class="block-title">Semaine sans sortie</div><div class="dim text-xs">Justifie une semaine (malade, autre) pour la neutraliser</div></div>`;
-    page.appendChild(exBox);
-    if (State._runsCtl) { exBox.appendChild(State._runsCtl); State._runsCtl = null; }
-    else buildRunsExcuse(runsQ).then(c => exBox.appendChild(c));
-  }
-
   if (State.activities.length === 0) {
     const empty = el('div', { class: 'card center', style: 'padding:40px; text-align:center;', html: `
       <div class="text-2xl mb-2">${iconHtml('peak')}</div>
@@ -153,75 +142,55 @@ export function renderSport(root) {
     }, 0);
   }
 
-  // History : un dépliant par mois
-  // E7 L5 (R20) : onglets par sport (« Tous » + un onglet par sport pratiqué) ; l'historique ne montre que le sport choisi.
+  // D187 (R28, partie 2) : un DÉPLIANT PAR SPORT (replié par défaut) ; dedans, la liste des mois (par année, un dépliant d'année seulement s'il y en a plusieurs) ;
+  // dans un mois, la liste de ses séances. Rien d'autre (ni distance ni durée ajoutées). Aucune donnée touchée : affichage seul.
   const sportIds = [...new Set(State.activities.map(a => a.sport || 'course'))];
-  if (State._sportTab && State._sportTab !== 'all' && !sportIds.includes(State._sportTab)) State._sportTab = 'all';
-  const tab = State._sportTab || 'all';
-  const shownActs = tab === 'all' ? State.activities : State.activities.filter(a => (a.sport || 'course') === tab);
-  page.appendChild(el('h3', { class: 'mb-2' }, `Historique (${shownActs.length})`));
-  if (sportIds.length > 1) {
-    const bar = el('div', { class: 'flex gap-2 mb-2', role: 'tablist', style: 'flex-wrap:wrap;' });
-    for (const [id, label] of [['all', 'Tous'], ...sportIds.map(i => [i, seanceLabel(i)])]) {
-      bar.appendChild(el('button', { type: 'button', role: 'tab', class: 'btn sp-tab', 'aria-selected': String(id === tab), onclick: () => { State._sportTab = id; render(); } }, label));
-    }
-    page.appendChild(bar);
-  }
-  const sortedActs = [...shownActs].sort((a, b) => b.date.localeCompare(a.date));
-  const months = [];
-  for (const a of sortedActs) {
-    const ym = a.date.slice(0, 7);
-    let m = months[months.length - 1];
-    if (!m || m.ym !== ym) { m = { ym, acts: [] }; months.push(m); }
-    m.acts.push(a);
-  }
-  State._monthsOpen = State._monthsOpen || {};
-  const selYm = sel?.date?.slice(0, 7);
-  months.forEach((m, idx) => {
-    if (State._monthsOpen[m.ym] === undefined) State._monthsOpen[m.ym] = false;   // tous repliés par défaut
-    const open = !!State._monthsOpen[m.ym];
-    const monthName = new Date(m.ym + '-01T12:00:00').toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' });
-    const km = Math.round(m.acts.reduce((t, a) => t + (parseFloat(a.distanceKm) || 0), 0) * 10) / 10;
-    const group = el('div', { class: 'month-group' });
-    const head = el('button', { class: 'month-head', 'aria-expanded': String(open) });
-    head.innerHTML = `<span class="month-name">${monthName.charAt(0).toUpperCase() + monthName.slice(1)}</span>
-      <span class="dim text-xs">${m.acts.length} séance${m.acts.length > 1 ? 's' : ''}${km ? ` · ${km} km` : ''}</span>
-      <span class="month-chev">${open ? '▴' : '▾'}</span>`;
-    const body = el('div', { class: 'flex col gap-2 month-body' + (open ? '' : ' hidden') });
-    for (const a of m.acts) {
-      const ti = activityTypeIcon(a.type);
-      const btn = el('button', {
-        class: 'act' + (sel?.id === a.id ? ' sel' : ''),
-        onclick: () => {
-          if (State.currentActivity?.id === a.id) {
-            State._detailsExpanded = !State._detailsExpanded;
-          } else {
-            State._detailsExpanded = false;
-          }
-          State.currentActivity = a;
-          render();
-        }
-      });
-      btn.innerHTML = `
-        <div class="act-icon">${iconHtml(ti)}</div>
-        <div class="act-body">
-          <div class="act-title">${escapeHtml(a.name)}</div>
-          <div class="act-meta">${formatDate(a.date)} • ${a.type === 'seance' ? escapeHtml(seanceLine(a)) : `${a.distanceKm} km • ${a.elevGain} m D+`}</div>
-        </div>
-        <div class="act-pace">${a.duration ? formatDuration(a.duration) : ''}</div>
-      `;
-      body.appendChild(btn);
-    }
+  const sportOf = (a) => a.sport || 'course';
+  const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+  const open3 = State._histOpen = State._histOpen || {};   // clés : 's:<sport>', 'y:<sport>:<année>', 'm:<sport>:<AAAA-MM>'
+  const dropdown = (key, titleHtml, countText, children, cls) => {
+    if (open3[key] === undefined) open3[key] = false;
+    const isOpen = !!open3[key];
+    const group = el('div', { class: cls || 'month-group', 'data-hist': key });
+    const head = el('button', { type: 'button', class: 'month-head', 'aria-expanded': String(isOpen) });
+    head.innerHTML = `<span class="month-name">${titleHtml}</span><span class="dim text-xs">${countText}</span><span class="month-chev">${isOpen ? '▴' : '▾'}</span>`;
+    const body = el('div', { class: 'flex col gap-2 month-body' + (isOpen ? '' : ' hidden') }, children());
     head.addEventListener('click', () => {
-      const nowOpen = body.classList.toggle('hidden') === false;
-      State._monthsOpen[m.ym] = nowOpen;
-      head.setAttribute('aria-expanded', String(nowOpen));
-      head.querySelector('.month-chev').textContent = nowOpen ? '▴' : '▾';
+      const now = body.classList.toggle('hidden') === false;
+      open3[key] = now; head.setAttribute('aria-expanded', String(now));
+      head.querySelector('.month-chev').textContent = now ? '▴' : '▾';
     });
-    group.appendChild(head);
-    group.appendChild(body);
-    page.appendChild(group);
-  });
+    group.append(head, body);
+    return group;
+  };
+  const nSeances = (n) => `${n} séance${n > 1 ? 's' : ''}`;
+  const actButton = (a) => {
+    const btn = el('button', { class: 'act' + (sel?.id === a.id ? ' sel' : ''), onclick: () => {
+      State._detailsExpanded = State.currentActivity?.id === a.id ? !State._detailsExpanded : false;
+      State.currentActivity = a; render();
+    } });
+    btn.innerHTML = `
+      <div class="act-icon">${iconHtml(activityTypeIcon(a.type))}</div>
+      <div class="act-body">
+        <div class="act-title">${escapeHtml(a.name)}</div>
+        <div class="act-meta">${formatDate(a.date)} • ${a.type === 'seance' ? escapeHtml(seanceLine(a)) : `${a.distanceKm} km • ${a.elevGain} m D+`}</div>
+      </div>
+      <div class="act-pace">${a.duration ? formatDuration(a.duration) : ''}</div>`;
+    return btn;
+  };
+  const monthGroups = (sp, acts) => {
+    const byMonth = new Map();
+    for (const a of [...acts].sort((x, y) => y.date.localeCompare(x.date))) { const ym = a.date.slice(0, 7); if (!byMonth.has(ym)) byMonth.set(ym, []); byMonth.get(ym).push(a); }
+    return [...byMonth].map(([ym, list]) => dropdown(`m:${sp}:${ym}`, escapeHtml(cap(new Date(ym + '-01T12:00:00').toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' }))), nSeances(list.length), () => list.map(actButton)));
+  };
+  page.appendChild(el('h3', { class: 'mb-2' }, 'Mes séances'));
+  for (const sp of sportIds) {
+    const acts = State.activities.filter(a => sportOf(a) === sp);
+    const years = [...new Set(acts.map(a => a.date.slice(0, 4)))].sort().reverse();
+    page.appendChild(dropdown(`s:${sp}`, escapeHtml(seanceLabel(sp)), nSeances(acts.length), () => years.length > 1
+      ? years.map(y => { const ya = acts.filter(a => a.date.startsWith(y)); return dropdown(`y:${sp}:${y}`, y, nSeances(ya.length), () => monthGroups(sp, ya)); })
+      : monthGroups(sp, acts), 'month-group sp-sport'));
+  }
 
   root.appendChild(page);
 
@@ -449,6 +418,7 @@ async function buildPlanCard(box) {
     if (g > 0) pc.course = g; else delete pc.course;
     view.current.planned = pc;
   }
+  const exCtl = runsQ0 ? await buildRunsExcuse(runsQ0) : null;   // D188 : justification d'une semaine sans séance, dans le même bloc (construite avant l'affichage : rien n'arrive après coup)
   const cur = view.current, nxt = view.next;
   // D47 : la semaine en cours est modifiable tant qu'aucun plan n'est enregistré pour elle et qu'aucune activité n'est saisie ; sinon lecture seule.
   const drafts = State._planDrafts || (State._planDrafts = {});
@@ -483,15 +453,16 @@ async function buildPlanCard(box) {
     <button class="btn-gpx pl-save mt-2" data-w="${wk}" ${saveDisabled || !Object.keys(draft.planned).length ? 'disabled' : ''}>Enregistrer le plan</button>`;
   };
   const sameNext = JSON.stringify(dNext.planned) === JSON.stringify(nxt.planned) && nxt.source === 'stored';
-  box.innerHTML = `
-    <div style="font-weight:600;" class="mb-1">Plan de séances</div>
-    ${rev
-      ? `<div class="dim text-xs mb-1">Cette semaine : modification justifiée (${escapeHtml(REASON_LABELS[rev.reason] || rev.reason)}). Les séances déjà faites restent comptées ; seules les séances restantes changent.</div>${editor(cur.monday, dCur, false).replace('class="btn-gpx pl-save mt-2"', 'class="btn-gpx pl-rev-save mt-2"').replace('>Enregistrer le plan<', '>Enregistrer la modification<')}<button class="btn ghost sm pl-rev-cancel mt-1" type="button">Annuler</button>`
-      : dCur
-      ? `<div class="dim text-xs mb-1">Cette semaine (modifiable jusqu'au premier enregistrement ou à la première activité)</div>${editor(cur.monday, dCur, false)}`
-      : `<div class="dim text-xs mb-1">Cette semaine (verrouillé)</div>${curRows}<button class="btn ghost sm pl-rev-open mt-1" type="button">Modifier pour une raison valable</button>`}
+  // D188 : un seul éditeur affiché à la fois : la semaine en cours tant qu'elle est modifiable (ou en révision justifiée), sinon sa progression puis la semaine suivante.
+  const body = rev
+    ? `<div class="dim text-xs mb-1">Cette semaine : modification justifiée (${escapeHtml(REASON_LABELS[rev.reason] || rev.reason)}). Les séances déjà faites restent comptées ; seules les séances restantes changent.</div>${editor(cur.monday, dCur, false).replace('class="btn-gpx pl-save mt-2"', 'class="btn-gpx pl-rev-save mt-2"').replace('>Enregistrer le plan<', '>Enregistrer la modification<')}<button class="btn ghost sm pl-rev-cancel mt-1" type="button">Annuler</button>`
+    : dCur
+    ? `<div class="dim text-xs mb-1">Cette semaine : nombre de séances par sport</div>${editor(cur.monday, dCur, false)}`
+    : `<div class="dim text-xs mb-1">Cette semaine (faites / prévues)</div>${curRows}<button class="btn ghost sm pl-rev-open mt-1" type="button">Modifier pour une raison valable</button>
     <div class="dim text-xs mb-1 mt-3">Semaine du ${formatDate(nxt.monday)}${nxt.source === 'stored' ? '' : ' (proposé : même plan que la semaine précédente)'}</div>
     ${editor(nxt.monday, dNext, sameNext)}`;
+  box.innerHTML = `<div style="font-weight:600;" class="mb-1">Séances par semaine</div>${body}`;
+  if (exCtl && exCtl.childNodes.length) { const ex = el('div', { class: 'sp-excuse' }); ex.appendChild(exCtl); box.appendChild(ex); }
   enhanceSelects(box, { title: 'Ajouter un sport', skipEmpty: true });
   const err = (wk, m) => { const n = box.querySelector(`.pl-err[data-w="${wk}"]`); if (n) n.textContent = m; };
   const apply = (wk, r) => { if (!r.ok) { err(wk, r.reason === 'too-many-sports' ? 'Nombre maximum de sports atteint.' : r.reason === 'max' ? 'Maximum atteint.' : ''); return; } drafts[wk].planned = r.plan; buildPlanCard(box); };
@@ -499,7 +470,7 @@ async function buildPlanCard(box) {
   box.querySelectorAll('.pl-del').forEach(b => b.addEventListener('click', () => apply(b.dataset.w, planRemove(drafts[b.dataset.w].planned, b.dataset.s))));
   box.querySelectorAll('.pl-add').forEach(s => s.addEventListener('change', (e) => { if (e.target.value) apply(s.dataset.w, planAdd(drafts[s.dataset.w].planned, e.target.value, catalog)); }));
   box.querySelector('.pl-rev-open')?.addEventListener('click', async () => {
-    const reason = await pickOption({ title: 'Pourquoi modifier le plan ?', options: REVISION_REASONS.map(v => ({ value: v, label: REASON_LABELS[v] })) });
+    const reason = await pickOption({ title: 'Pourquoi modifier le plan ?', options: REVISION_CHOICES.filter(v => REVISION_REASONS.includes(v)).map(v => ({ value: v, label: REASON_LABELS[v] })) });
     if (!reason) return;
     State._revision = { monday: cur.monday, reason }; delete drafts[cur.monday]; buildPlanCard(box);
   });

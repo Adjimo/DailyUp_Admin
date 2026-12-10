@@ -10,7 +10,7 @@ import { ghostBefore } from '../core/thresholds.js';
 import { State } from '../core/state.js';
 import { bedLabelFor, sportOn, gamifyOn } from '../features/prefs.js';
 
-import { PENALTIES_START, arePenaltiesActive, cancelExcuse, excuseQuestWeek, getMalusExcuses, setSubjectMinutesSmart } from '../features/penalties.js';
+import { PENALTIES_START, arePenaltiesActive, cancelExcuse, excuseQuestWeek, getMalusExcuses, saveMalusExcuses, setSubjectMinutesSmart } from '../features/penalties.js';
 import { recomputeAutoQuests } from '../features/quests.js';
 import { DAYS, SPORT_TYPES, isSeanceActivity } from '../features/schedule.js';
 
@@ -29,7 +29,7 @@ import { render } from '../ui/router.js';
 import { renderDayTodo } from '../ui/todo-widgets.js';
 
 import { dailyGoalHours } from '../features/work-goals.js';
-import { enhanceSelect } from '../ui/sheet.js';
+import { askConfirm, enhanceSelect, pickOption } from '../ui/sheet.js';
 
 
 // Page « Aujourd'hui » : tableau de bord du jour (sport, temps de travail par matière) + to-do du jour.
@@ -50,18 +50,56 @@ export function renderToday(root) {
 }
 
 
-// Justification d'une semaine sans sortie (malus). Utilisée par la page Sport.
-// E4.4 (D45) : l'objectif de sorties n'a plus de réglage ici, c'est le plan de séances (page Sport) ; il ne reste que la justification (semaine en cours).
+// Justification d'une semaine sans séance (malus). Utilisée par le bloc « Séances par semaine » de la page Sport.
+// D188 : un MOTIF à choisir dans une liste (blessure, maladie, vacances, autre) ; le motif n'est qu'une étiquette (aucun effet sur le calcul : excuseQuestWeek inchangée).
+// La semaine en cours se justifie ici en deux appuis ; une semaine passée passe par « Autre semaine » (fenêtre ci-dessous, inchangée sur le fond).
+const MOTIFS = [['blessure', 'Blessure'], ['maladie', 'Maladie'], ['vacances', 'Vacances'], ['autre', 'Autre']];
+const motifValue = (r) => r === 'malade' ? 'maladie' : (MOTIFS.some(m => m[0] === r) ? r : 'autre');   // « malade » = ancienne valeur déjà enregistrée
+const motifLabel = (r) => MOTIFS.find(m => m[0] === motifValue(r))[1];
+
+async function chooseExcuse(q, wk, cur) {
+  if (!cur) {
+    const c = (await dbAll('completions')).find(x => x.questId === q.id && x.weekKey === wk);
+    if ((c?.actualValue || 0) > 0) { showToast({ type: 'xp', title: 'Rien à justifier', text: 'Tu as déjà fait une sortie cette semaine.' }, 3500); return; }
+  }
+  const reason = await pickOption({ title: 'Pourquoi pas de séance cette semaine ?', options: MOTIFS.map(([value, label]) => ({ value, label })), value: cur ? motifValue(cur.reason) : undefined });
+  if (!reason) return;
+  if (cur) {
+    if (reason === motifValue(cur.reason)) return;
+    const ex = await getMalusExcuses(); const k = `${wk}|${q.id}`;
+    if (ex[k]) { ex[k] = { ...ex[k], reason }; await saveMalusExcuses(ex); }   // changer le motif : étiquette seule, ni XP ni malus touchés
+    showToast({ type: 'xp', title: 'Motif modifié', text: motifLabel(reason) }, 3000);
+  } else {
+    await excuseQuestWeek(q.id, wk, reason, '');
+    showToast({ type: 'xp', title: L.excusedWeek, text: 'Cette semaine est ignorée dans la note Sport.' });
+  }
+  await loadAll();
+  render();
+}
+
 export async function buildRunsExcuse(q, wk = weekKey()) {
   const wrap = el('div', { class: 'hq-runs-ctl' });
   if (arePenaltiesActive() && wk === weekKey()) {
     const excuses = await getMalusExcuses();
     const cur = excuses[`${wk}|${q.id}`];
     const row = el('div', { class: 'hq-excuse-row' });
-    row.innerHTML = cur ? `<span class="hq-excused">${iconHtml('tick')} Justifié : ${cur.reason === 'malade' ? 'malade' : 'autre'}</span>` : '<span></span>';
-    const eb = el('button', { class: 'btn ghost sm' }, cur ? 'Modifier' : 'Justifier une semaine sans sortie');
-    eb.addEventListener('click', () => showRunsExcuseModal(q));
+    row.innerHTML = cur ? `<span class="hq-excused">${iconHtml('tick')} Semaine justifiée : ${motifLabel(cur.reason)}</span>` : '<span class="dim text-xs">Pas de séance cette semaine ?</span>';
+    const eb = el('button', { class: 'btn ghost sm', type: 'button' }, cur ? 'Changer le motif' : 'Indiquer un motif');
+    eb.addEventListener('click', () => chooseExcuse(q, wk, cur));
     row.appendChild(eb);
+    if (cur) {
+      const cb = el('button', { class: 'btn ghost sm', type: 'button' }, 'Annuler');
+      cb.addEventListener('click', async () => {
+        if (!await askConfirm({ title: 'Annuler la justification ?', text: 'La semaine comptera de nouveau dans la note Sport.', confirmLabel: 'Oui, annuler', cancelLabel: 'Garder' })) return;
+        await cancelExcuse(q.id, wk);
+        await loadAll(); render();
+        showToast({ type: 'xp', title: L.excusedCancelled, text: 'La semaine compte de nouveau dans la note.' });
+      });
+      row.appendChild(cb);
+    }
+    const ob = el('button', { class: 'btn ghost sm', type: 'button' }, 'Autre semaine…');
+    ob.addEventListener('click', () => showRunsExcuseModal(q));
+    row.appendChild(ob);
     wrap.appendChild(row);
   }
   return wrap;
@@ -282,11 +320,10 @@ export async function showRunsExcuseModal(q) {
       <div id="ex-info" class="dim text-xs mt-2"></div>
       <label class="dim text-xs" style="display:block; margin:14px 0 6px;">Motif</label>
       <select class="input" id="ex-reason" style="width:100%;">
-        <option value="malade">Malade</option>
-        <option value="autre">Autre</option>
+        ${MOTIFS.map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}
       </select>
-      <label class="dim text-xs" style="display:block; margin:14px 0 6px;">Précision <span id="ex-req"></span></label>
-      <input class="input" id="ex-note" type="text" placeholder="ex : grippe, blessure, voyage…" style="width:100%;" />
+      <label class="dim text-xs" style="display:block; margin:14px 0 6px;">Précision (facultatif)</label>
+      <input class="input" id="ex-note" type="text" placeholder="ex : grippe, voyage…" style="width:100%;" />
       <p class="dim text-xs mt-3">Cette semaine est ignorée dans la note Sport.</p>
     </div>
     <div class="gpx-preview-actions">
@@ -306,21 +343,18 @@ export async function showRunsExcuseModal(q) {
     const ex = excuses[`${w}|${q.id}`];
     const entry = logs[w];
     const bits = [];
-    if (ex) bits.push(`Déjà justifié (${ex.reason}${ex.note ? ' : ' + escapeHtml(ex.note) : ''})`);
+    if (ex) bits.push(`Déjà justifié (${motifLabel(ex.reason).toLowerCase()}${ex.note ? ' : ' + escapeHtml(ex.note) : ''})`);
     $('#ex-info').innerHTML = bits.join(' · ') || 'Cette semaine n’est pas justifiée.';
     $('#ex-cancel-excuse').style.display = ex ? '' : 'none';
     $('#ex-save').disabled = !!ex;
-    if (ex) { $('#ex-reason').value = ex.reason; $('#ex-note').value = ex.note || ''; }
+    if (ex) { $('#ex-reason').value = motifValue(ex.reason); $('#ex-note').value = ex.note || ''; }
   };
-  const syncReq = () => { $('#ex-req').textContent = $('#ex-reason').value === 'autre' ? '(obligatoire)' : '(facultatif)'; };
   $('#ex-week').addEventListener('change', refresh);
-  $('#ex-reason').addEventListener('change', syncReq);
-  syncReq(); refresh();
+  refresh();
 
   onAction($('#ex-save'), async () => {
     const reason = $('#ex-reason').value;
     const note = $('#ex-note').value.trim();
-    if (reason === 'autre' && !note) { showToast({ type: 'err', title: 'Précision requise', text: 'Explique le motif « Autre ».' }); return false; }
     await excuseQuestWeek(q.id, $('#ex-week').value, reason, note);
     await loadAll();
     close();
