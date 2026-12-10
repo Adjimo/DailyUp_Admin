@@ -3,10 +3,13 @@
 // verrou dès le premier enregistrement ou la première activité (sports.js › weekPlanLocked). Semaines passées : lecture seule.
 // Plan proposé pour la semaine suivante = plan de la dernière semaine planifiée avant, sinon plan par défaut de l'époque (sports.js › planForWeek).
 // Rien n'est écrit tant que la personne n'enregistre pas : afficher le plan n'écrit jamais (pas de verrou posé à l'affichage).
-import { planForWeek, setWeekPlan, reviseWeekPlan, loadSportPlans, saveSportPlans, planTotal } from './sports.js';
+import { hiddenSports, getSportCatalog, weekPlanLocked, planForWeek, setWeekPlan, reviseWeekPlan, loadSportPlans, saveSportPlans, planTotal } from './sports.js';
 import { dbAllLive } from '../core/db.js';
+import { State } from '../core/state.js';
+import { startOfWeek, todayKey } from '../core/dates.js';
+import * as model from './model.js';
 
-export { REVISION_REASONS } from './sports.js';   // E7 L5b : l'écran Sport ne lit que plan-edit.js pour les plans
+export { REVISION_REASONS, hiddenSports, loadSportPlans, getSportCatalog } from './sports.js';   // E7 L5b : l'écran Sport ne lit que plan-edit.js pour les plans
 export const MAX_PER_SPORT = 7;   // même plafond que « sorties course » (RUNS_GOAL_MAX)
 const addDays = (k, n) => { const d = new Date(k + 'T12:00:00'); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); };
 export const nextMonday = (mondayKey) => addDays(mondayKey, 7);
@@ -91,4 +94,44 @@ export async function savePlanRevision(catalog, mondayKey, planned, todayMonday,
   if (!r.ok) return r;
   await saveSportPlans(r.plans);
   return r;
+}
+
+// D194 — « Mes sports » (Options). Stocké dans meta.sportPlans, clé réservée `_changes` : [{ id, on, from: lundi }].
+// Aucune séance n'est supprimée ; les semaines passées et la semaine en cours déjà verrouillée ne changent pas.
+export function applySports(ids, plans) {
+  const out = [...ids];
+  for (const c of plans?._changes || []) {
+    const i = out.indexOf(c.id);
+    if (c.on && i < 0) out.push(c.id);
+    if (!c.on && i >= 0) out.splice(i, 1);
+  }
+  return out;
+}
+
+export async function mySports(todayMonday = todayKey(startOfWeek())) {
+  const epoch = model.epochAt(await model.getModel(), todayMonday);
+  const v = await weekPlansView(epoch, todayMonday);
+  return applySports(userSports(epoch, v.current.planned, v.next.planned), v.plans);
+}
+
+export async function prefetchHiddenSports() {
+  try { State._hiddenSports = hiddenSports(await loadSportPlans()); } catch (e) { State._hiddenSports = new Set(); }
+}
+
+export async function setSport(id, on, todayMonday = todayKey(startOfWeek())) {
+  const list = await mySports(todayMonday), catalog = await getSportCatalog();
+  if (on === list.includes(id)) return { ok: false, reason: 'same' };
+  if (!on && list.length <= 1) return { ok: false, reason: 'last' };
+  if (on && (!catalog.has(id) || (catalog.maxSports != null && list.length >= catalog.maxSports))) return { ok: false, reason: 'max' };
+  const plans = await loadSportPlans();
+  const hasActivity = hasActivityInWeek(await dbAllLive('activities'), todayMonday);
+  const from = weekPlanLocked(plans, todayMonday, todayMonday, { hasActivity }) ? nextMonday(todayMonday) : todayMonday;
+  plans._changes = [...(plans._changes || []).filter((c) => !(c.id === id && c.from >= from)), { id, on, from }];
+  for (const [wk, entry] of Object.entries(plans)) {   // plans déjà enregistrés pour des semaines à venir
+    if (wk === '_changes' || wk < from) continue;
+    if (on) entry.planned[id] = entry.planned[id] || 1; else delete entry.planned[id];
+    if (!Object.keys(entry.planned).length) delete plans[wk];
+  }
+  await saveSportPlans(plans);
+  return { ok: true, from, now: from === todayMonday };
 }

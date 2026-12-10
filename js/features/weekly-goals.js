@@ -17,7 +17,10 @@ export async function getRunsGoals() { return (await dbGet('meta', 'runsGoal'))?
 
 export async function runsGoalFor(wk, quest) {
   const monday = todayKey(weekStartDate(wk));
-  const info = planForWeek(await loadSportPlans(), null, monday, monday);
+  const plans = await loadSportPlans();
+  let epoch = null;
+  if (plans._changes) { const m = await import('./model.js'); epoch = m.epochAt(await m.getModel(), monday); }   // D194
+  const info = planForWeek(plans, epoch, monday, monday);
   return courseGoal(info, (await getRunsGoals())[wk], quest?.goalCount || 3);
 }
 

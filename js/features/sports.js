@@ -60,9 +60,28 @@ export function planForWeek(plans, epoch, mondayKey, todayMondayKey, opts = {}) 
   const stored = plans?.[mondayKey];
   const locked = weekPlanLocked(plans, mondayKey, todayMondayKey, opts);
   if (stored) return { planned: { ...stored.planned }, locked, source: 'stored', lockedAt: stored.lockedAt ?? null };
+  const out = basePlan(plans, epoch, mondayKey);
+  // D194 : sports ajoutés / retirés dans les Options, à partir de leur semaine d'effet (sans changement : identique à avant).
+  const k0 = out.source === 'previous' ? out.key : '';
+  for (const c of plans?._changes || []) {
+    if (c.from > mondayKey || c.from <= k0) continue;
+    if (!c.on) { delete out.planned[c.id]; if (c.id === 'course') out.noCourse = true; }
+    else { if (Object.keys(out.planned).length || out.emptied) out.planned[c.id] = out.planned[c.id] || 1; if (c.id === 'course') delete out.noCourse; }
+    if (!c.on && !Object.keys(out.planned).length) out.emptied = true;
+  }
+  const { key, emptied, ...info } = out;
+  return { ...info, locked, lockedAt: null };
+}
+
+export function hiddenSports(plans) {
+  const last = new Map((plans?._changes || []).map((c) => [c.id, c.on]));
+  return new Set([...last].filter(([, on]) => !on).map(([id]) => id));
+}
+
+function basePlan(plans, epoch, mondayKey) {
   const before = Object.keys(plans || {}).filter(k => k < mondayKey && MONDAY.test(k)).sort();
-  if (before.length) return { planned: { ...plans[before[before.length - 1]].planned }, locked, source: 'previous', lockedAt: null };
-  return { planned: { ...(epoch?.sport?.defaultPlan || {}) }, locked, source: 'default', lockedAt: null };
+  if (before.length) return { planned: { ...plans[before[before.length - 1]].planned }, source: 'previous', key: before[before.length - 1] };
+  return { planned: { ...(epoch?.sport?.defaultPlan || {}) }, source: 'default' };
 }
 
 // D47 — verrou d'une semaine (un seul endroit, utilisé par planForWeek et setWeekPlan) :
@@ -83,6 +102,7 @@ export function weekPlanLocked(plans, mondayKey, todayMondayKey, opts = {}) {
 //  · sinon plan par défaut : l'objectif de sorties existant (`questDefault`) reste l'objectif par défaut ; un plan par défaut sans course = 0.
 export function courseGoal(planInfo, legacyGoal, questDefault) {
   const planned = planInfo?.planned || {};
+  if (planInfo?.noCourse) return 0;   // D194 : course retirée dans les Options
   const has = Object.values(planned).some(n => n > 0);            // un plan sans aucune séance (vide, zéros) équivaut à « pas de plan »
   if (planInfo?.source === 'stored' && has) return planned.course || 0;
   if (legacyGoal >= 1) return legacyGoal;
