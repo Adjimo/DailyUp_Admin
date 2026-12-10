@@ -2206,7 +2206,9 @@ summary.cs-fold-head:active { transform: scale(.99); background-color: rgba(var(
 .opt-switch > .cs-fold-head { cursor: default; }
 .opt-switch > .cs-fold-head::after { content: none; }
 .opt-switch > .cs-fold-head .sw { margin-left: auto; }
-.opt-fold .opt-theme { flex: none; width: 100%; }
+.opt-fold .opt-theme { flex: none; width: 100%; margin-bottom: 0; }   /* écart avec la grille des palettes */
+.opt-fold .opt-sub { font-size: .75rem; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--text-dim, var(--muted)); margin: 0 0 8px; }   /* D190 : intitulés Thème / Couleur */
+.opt-fold .opt-theme + .opt-sub { margin-top: 24px; }   /* D190 : écart net entre Sombre/Clair et les couleurs */
 .opt-fold .cs-hint { margin-top: 8px; }
 
 /* v5.2 : cartes tactiles de l'Accueil (même retour que les .btn) ; fond verrouillé sous la page échéances */
@@ -2427,3 +2429,29 @@ input[type=range].cf-range:disabled { opacity: .4; }
 .cf-radar .cr-ico { cursor: default; pointer-events: none; }
 .cf-radar .cr-val { font-size: .74rem; white-space: nowrap; }
 .cf-radar-cap { text-align: center; margin-top: 4px; }
+
+/* D185 (R25) : curseurs des parts de compétences dans l'Aperçu du tutoriel */
+.ob-weights { display: flex; flex-direction: column; gap: 12px; margin-top: 14px; }
+.ob-w-row { display: flex; flex-direction: column; gap: 2px; }
+.ob-w-head { display: flex; align-items: center; gap: 8px; }
+.ob-w-ico { width: 22px; height: 22px; flex: none; display: inline-flex; }
+.ob-w-ico svg { width: 100%; height: 100%; }
+.ob-w-name { flex: 1; min-width: 0; text-align: left; overflow-wrap: anywhere; }
+.ob-w-val { font-variant-numeric: tabular-nums; color: var(--gold); }
+.ob-w-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.ob-weights .cf-radar { max-width: 260px; margin: 0 auto; }
+
+/* D188 : justification d'une semaine sans séance, dans le bloc « Séances par semaine » */
+.sp-plan .sp-excuse { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border, rgba(127,127,127,.25)); }
+.sp-plan .sp-excuse .hq-runs-ctl { display: block; }
+.sp-plan .sp-excuse .hq-excuse-row { margin-top: 0; justify-content: flex-start; text-align: left; }
+
+/* D190 — Options en 5 dépliants : sections intégrées, intitulés et lignes de lien */
+.opt-fold .opt-sub-sec { margin-top: 20px; padding-top: 14px; border-top: 1px solid var(--border); }
+.opt-fold .cs-card > .opt-sub-sec:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
+.opt-sec-body { display: flex; flex-direction: column; gap: 10px; }
+.opt-link-row { display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px 0; background: none; border: 0; border-bottom: 1px solid var(--border); color: inherit; text-align: left; font: inherit; cursor: pointer; }
+.opt-link-row:last-child { border-bottom: 0; }
+.opt-link-row .opt-link-t { flex: 1; display: flex; flex-direction: column; gap: 2px; }
+.opt-link-row .opt-link-t small { font-size: .75rem; }
+.opt-link-row .opt-link-go { opacity: .6; }
