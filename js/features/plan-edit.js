@@ -11,6 +11,14 @@ export const MAX_PER_SPORT = 7;   // même plafond que « sorties course » (RUN
 const addDays = (k, n) => { const d = new Date(k + 'T12:00:00'); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); };
 export const nextMonday = (mondayKey) => addDays(mondayKey, 7);
 
+// D189 (S2, S4) — Sports du profil = sports de SA formation (plan par défaut de l'époque) + ceux déjà présents dans les plans affichés (rien n'est perdu). Pur ; ordre : formation d'abord.
+// On ne peut plus AJOUTER un sport hors de cette liste : l'écran propose seulement ces sports, chacun de 0 à MAX_PER_SPORT séances (1 par défaut, c'est le plan par défaut).
+export function userSports(epoch, ...planneds) {
+  const ids = Object.keys(epoch?.sport?.defaultPlan || {});
+  for (const p of planneds) for (const id of Object.keys(p || {})) if (!ids.includes(id)) ids.push(id);
+  return ids;
+}
+
 // Modifications d'un plan en cours d'édition (pures : renvoient un NOUVEAU plan ou { ok:false, reason }).
 export function planAdd(planned, sport, catalog = null) {
   if (catalog && !catalog.has(sport)) return { ok: false, reason: 'unknown-sport' };

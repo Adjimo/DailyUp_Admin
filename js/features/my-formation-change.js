@@ -1,7 +1,9 @@
 // E6.5b-2 — Changer de formation et annuler le changement à venir : les SEULES écritures de « Ma formation ». UNE écriture de meta.profileModel par opération (switchModel / cancelNextModel).
 // Messages FIXES : jamais une valeur saisie (identifiant, nom…). Le % de travail et le sport sont repris EXPLICITEMENT de l'époque la plus récente : sans historique, switchModel délègue à setChosenModel,
 // qui désactiverait le sport si on ne le passait pas. Jamais d'écriture sans passer par ces deux fonctions.
-import { switchModel, cancelNextModel } from './model-switch.js';
+import { switchModel, switchResolvedModel, cancelNextModel } from './model-switch.js';
+import { resolveChosen } from './model-edit.js';
+import { applyWeights } from './onboarding-weights.js';
 import { MSG } from './my-formation.js';
 import * as model from './model.js';
 
@@ -47,6 +49,15 @@ export async function changeFormation(choice) {
   let m; try { m = await model.getModel(); } catch { return { ok: false, text: CMSG.WRITE }; }
   const es = [...(m?.epochs || [])].sort((a, b) => a.start.localeCompare(b.start)), last = es[es.length - 1];
   if (!last) return { ok: false, text: CMSG.NOMODEL };
-  return changeMessage(await switchModel(choice.formationId, { chosen: Array.isArray(choice.chosen) ? [...choice.chosen] : [], workPct: last.workPct, sport: clone(last.sport) }));
+  const opts = { chosen: Array.isArray(choice.chosen) ? [...choice.chosen] : [], workPct: last.workPct, sport: clone(last.sport) };
+  // D190 : parts des compétences réglées dans le panneau (curseurs du tutoriel, D185). Sans réglage (ou parts d'origine) : exactement comme avant.
+  if (Array.isArray(choice.items)) {
+    const rr = await resolveChosen(choice.formationId, opts.chosen).catch(() => null);
+    if (!rr || !rr.ok) return changeMessage(rr || { ok: false, reason: 'unknown' });
+    const resolved = applyWeights(rr.resolved, choice.items);
+    if (!resolved) return { ok: false, text: CMSG.OTHER };
+    return changeMessage(await switchResolvedModel(resolved, opts));
+  }
+  return changeMessage(await switchModel(choice.formationId, opts));
 }
 export async function cancelChange() { return cancelChangeMessage(await cancelNextModel()); }

@@ -99,10 +99,21 @@ export const COLLES_G10 = {
   15: ['M6', 'P5'], 16: ['M2', 'A5'], 17: ['M11', 'P1'], 18: ['M9', 'A1'], 20: ['M0', 'P6']
 };
 
+// Rotation du groupe 2 (Zoé Foucault, 1re de son trio : 1re plage des oraux blancs, M0 = lundi 7h20, M1 = jeudi 7h20).
+// Source : planning_2026-2027_5.pdf (lecture vérifiée en rejouant le même découpage sur les groupes 8 et 11 : identique aux rotations ci-dessus).
+// La colle de français (F0) tombe la semaine 1.
+export const COLLES_G2 = {
+  0: ['M3', 'A1'], 1: ['M6', 'P5', 'F0'], 2: ['M8', 'A6'], 3: ['M10', 'P4'], 4: ['M13', 'A2'],
+  5: ['M5', 'P1'], 6: ['M1', 'A3'], 7: ['M12', 'P6'], 8: ['M2', 'A0'], 9: ['M7', 'P2'],
+  10: ['M6', 'A6'], 11: ['M11', 'P3'], 12: ['M0', 'A1'], 13: ['M7', 'P4'], 14: ['M10', 'A3'],
+  15: ['M5', 'P0'], 16: ['M13', 'A2'], 17: ['M3', 'P5'], 18: ['M1', 'A6'], 20: ['M5', 'P0']
+};
+
 // Programmes proposés au tutoriel : groupe, rotation de colles et parité du TP ITC (groupes pairs : semaines paires ; impairs : semaines impaires).
 export const COLLE_PROGRAMS = {
   thomas: { label: 'Thomas', group: 8, rotation: COLLES_G8, itcParity: 0 },     // Thomas Bailloux, groupe 8, 1er du trio
   daphne: { label: 'Daphné', group: 11, rotation: COLLES_G11, itcParity: 1 },   // Daphné Myoux, groupe 11, 1re du trio
+  zoe: { label: 'Zoé', group: 2, rotation: COLLES_G2, itcParity: 0 },           // Zoé Foucault, groupe 2, 1re du trio
   // Valentin Jehan, groupe 10, 2e du trio : les oraux blancs passent à la 2e plage (`slots` remplace le créneau de COLLE_SLOTS).
   valentin: { label: 'Valentin', group: 10, rotation: COLLES_G10, itcParity: 0,
     slots: {
