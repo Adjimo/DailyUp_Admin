@@ -1563,13 +1563,7 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); }
 .hebdo-block.first { margin-top: 4px; padding-top: 0; border-top: none; }
 
 /* Radar : la toile se déploie depuis le centre, puis icônes et valeurs apparaissent (v4.31) */
-@keyframes cr-grow { from { opacity: 0; transform: scale(0); } 60% { opacity: 1; } to { opacity: 1; transform: scale(1); } }
-@keyframes cr-ico-in { from { opacity: 0; } to { opacity: 1; } }
-.cr-anim .cr-grow { transform-box: view-box; transform-origin: 50% 50%; animation: cr-grow 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
-.cr-anim .cr-ico { animation: cr-ico-in 0.35s ease 0.45s both; }
-@media (prefers-reduced-motion: reduce) {
-  .cr-anim .cr-grow, .cr-anim .cr-ico { animation: none; }
-}
+
 
 /* To-do : « pop » cuivre à l'instant où une case est cochée (v4.32) */
 @keyframes td-pop {
@@ -2379,11 +2373,6 @@ button.opt-link { display: block; width: 100%; text-align: left; font: inherit; 
 .hm-chip { display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--border, rgba(255,255,255,.12)); background: rgba(255,255,255,.04); letter-spacing: .02em; }
 .hm-card .hm-chip .ico, .hm-card .hm-chip svg { width: 13px; height: 13px; }
 .hm-first { line-height: 1.45; }
-@keyframes hm-rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
-.home-fit > *, .page > .hn-card.hm-week, .page > h3 { animation: hm-rise .38s ease both; }
-.home-fit > :nth-child(2) { animation-delay: .06s; } .home-fit > :nth-child(3) { animation-delay: .12s; }
-.page > .hn-card.hm-week { animation-delay: .18s; } .page > h3 { animation-delay: .22s; }
-@media (prefers-reduced-motion: reduce) { .home-fit > *, .page > .hn-card.hm-week, .page > h3 { animation: none; } }
 
 /* L8.3 — « Ma formation sur mesure » : cartes de compétences, grille d'icônes du panneau du bas */
 .cf { display: flex; flex-direction: column; gap: 10px; }
@@ -2455,3 +2444,6 @@ input[type=range].cf-range:disabled { opacity: .4; }
 .opt-link-row .opt-link-t { flex: 1; display: flex; flex-direction: column; gap: 2px; }
 .opt-link-row .opt-link-t small { font-size: .75rem; }
 .opt-link-row .opt-link-go { opacity: .6; }
+
+/* D194 : le toucher sur la barre d'un curseur ne fait rien (ui/range-guard.js gère le bouton). */
+input[type=range] { pointer-events: none; }
