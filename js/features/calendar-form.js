@@ -31,6 +31,29 @@ export function presetChoices() {
   }));
 }
 
+// D186 : liste de RÉGIONS (la zone A, B ou C en est déduite). Source : education.gouv.fr, page « Calendrier scolaire », section « Depuis 1996 »
+// (arrêté du 21 janvier 2014) : zone A = Besançon, Bordeaux, Clermont-Ferrand, Dijon, Grenoble, Limoges, Lyon, Poitiers ; zone B = Aix-Marseille, Amiens, Lille,
+// Nancy-Metz, Nantes, Nice, Normandie, Orléans-Tours, Reims, Rennes, Strasbourg ; zone C = Créteil, Montpellier, Paris, Toulouse, Versailles. Chaque région
+// administrative ne contient que des académies d'UNE seule zone. Corse (calendrier propre) et outre-mer : « Mes propres dates ». Aucune date ici.
+export const REGIONS = Object.freeze([
+  { id: 'ara', label: 'Auvergne-Rhône-Alpes', academies: ['Clermont-Ferrand', 'Grenoble', 'Lyon'], zone: 'zone-a' },
+  { id: 'bfc', label: 'Bourgogne-Franche-Comté', academies: ['Besançon', 'Dijon'], zone: 'zone-a' },
+  { id: 'bre', label: 'Bretagne', academies: ['Rennes'], zone: 'zone-b' },
+  { id: 'cvl', label: 'Centre-Val de Loire', academies: ['Orléans-Tours'], zone: 'zone-b' },
+  { id: 'ges', label: 'Grand Est', academies: ['Nancy-Metz', 'Reims', 'Strasbourg'], zone: 'zone-b' },
+  { id: 'hdf', label: 'Hauts-de-France', academies: ['Amiens', 'Lille'], zone: 'zone-b' },
+  { id: 'idf', label: 'Île-de-France', academies: ['Créteil', 'Paris', 'Versailles'], zone: 'zone-c' },
+  { id: 'nor', label: 'Normandie', academies: ['Normandie'], zone: 'zone-b' },
+  { id: 'naq', label: 'Nouvelle-Aquitaine', academies: ['Bordeaux', 'Limoges', 'Poitiers'], zone: 'zone-a' },
+  { id: 'occ', label: 'Occitanie', academies: ['Montpellier', 'Toulouse'], zone: 'zone-c' },
+  { id: 'pdl', label: 'Pays de la Loire', academies: ['Nantes'], zone: 'zone-b' },
+  { id: 'paca', label: 'Provence-Alpes-Côte d’Azur', academies: ['Aix-Marseille', 'Nice'], zone: 'zone-b' }
+]);
+export const ZONE_LETTER = Object.freeze({ 'zone-a': 'A', 'zone-b': 'B', 'zone-c': 'C' });
+export const OWN_DATES_HINT = 'Corse, outre-mer ou autre calendrier : saisis tes propres dates.';
+export const regionChoices = () => REGIONS.map((r) => ({ ...r, academies: [...r.academies], zoneLetter: ZONE_LETTER[r.zone], hint: r.academies.join(', ') }));
+export const zoneOfRegion = (id) => { const r = REGIONS.find((x) => x.id === id); return r ? r.zone : null; };
+
 // Calendrier (forme stockée { version, periods }) → résumé lisible. Ne modifie rien ; une entrée étrange donne un résumé vide, jamais une erreur.
 export function calendarSummary(cal) {
   const P = isObj(cal) && Array.isArray(cal.periods) ? cal.periods.filter(isObj) : [];

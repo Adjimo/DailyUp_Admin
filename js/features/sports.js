@@ -103,7 +103,7 @@ export function setWeekPlan(plans, mondayKey, planned, todayMondayKey, catalog =
 // E7 L5b (R17, D155) — Révision JUSTIFIÉE du plan de la semaine EN COURS déjà verrouillée : seules les séances restantes changent.
 // Refus : semaine autre que la courante ('week'), semaine non verrouillée ('open'), raison hors liste ('reason'), nombre de séances d'un sport inférieur à ce qui est déjà fait ('done', problems = [ids]), plan invalide.
 // Garde `lockedAt` ; ajoute { reason, at } à `revisions`. Retourne un NOUVEL objet de plans.
-export const REVISION_REASONS = ['blessure', 'maladie', 'indisponible', 'autre'];
+export const REVISION_REASONS = ['blessure', 'maladie', 'vacances', 'autre', 'indisponible'];   // D188 : « vacances » remplace « indisponible » à l'écran ; « indisponible » reste accepté (révisions déjà enregistrées)
 export function reviseWeekPlan(plans, mondayKey, planned, todayMondayKey, doneBySport, reason, nowIso, catalog = null, opts = {}) {
   if (mondayKey !== todayMondayKey) return { ok: false, reason: 'week' };
   if (!weekPlanLocked(plans, mondayKey, todayMondayKey, opts)) return { ok: false, reason: 'open' };
