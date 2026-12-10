@@ -9,7 +9,8 @@ import { el, onAction } from '../ui/helpers.js';
 import { iconHtml } from '../ui/icons.js';
 
 // Sections du profil (compétences, bilan, rappels, sauvegarde), affichées en bas de l'Accueil.
-export function renderProfileSections(page) {
+// D190 : `remindersInto` = élément où poser les Rappels (dans le dépliant « Fonctionnalités » des Options) au lieu d'un dépliant à part.
+export function renderProfileSections(page, { remindersInto = null } = {}) {
   const p = State.profile;
 
   // Message après migration (abandonnée : exporter ; réussie : télécharger la copie d'avant). Lecture seule à l'affichage.
@@ -33,7 +34,7 @@ export function renderProfileSections(page) {
     d.appendChild(body); page.appendChild(d);
     return body;
   };
-  const remCard = fold('bell', 'Rappels');
+  const remCard = remindersInto || fold('bell', 'Rappels');
   renderRemindersCard(remCard);
 
   // Sauvegarde

@@ -40,14 +40,15 @@ function field(label, id, value, { min = 0, max = 100, step = 1, unit = '' } = {
   ]);
 }
 
-export async function renderCaracsSettings(root, forceOpen = false) {
+export async function renderCaracsSettings(root, forceOpen = false, { embedded = false } = {}) {
   const cfg = await getCaracSettings();
   // E6.7 (D139) : une formation CHOISIE ne lit jamais les poids de matières MP* (seul le % de travail la concerne) : on ne les affiche pas pour elle.
   const chosen = await getModel().then(m => epochAt(m, keyOf(new Date()))?.source === 'formation').catch(() => false);
   const wasOpen = forceOpen || root.querySelector('.cs-fold')?.hasAttribute('open');
-  const fold = el('details', { class: 'card mb-3 cs-fold opt-fold' }, [el('summary', { class: 'cs-fold-head', html: iconHtml('target') + '<span>Objectifs</span>' })]);
-  if (wasOpen) fold.setAttribute('open', '');
-  const card = el('div', { class: 'cs-card' });
+  // D190 : `embedded` = section sans dépliant (dans « Ma formation » des Options).
+  const fold = embedded ? el('div', { class: 'opt-sec', 'data-cs-section': '1' }) : el('details', { class: 'card mb-3 cs-fold opt-fold' }, [el('summary', { class: 'cs-fold-head', html: iconHtml('target') + '<span>Objectifs</span>' })]);
+  if (wasOpen && !embedded) fold.setAttribute('open', '');
+  const card = el('div', { class: embedded ? 'opt-sec-body' : 'cs-card' });
   fold.appendChild(card);
 
   // E6.6 : réglage courant visible (part du temps libre) ; réglage fin (répartition par matière, poids en %) rangé sous « Réglages avancés » : mêmes champs, mêmes identifiants, rien n'est supprimé.
@@ -105,7 +106,7 @@ export async function renderCaracsSettings(root, forceOpen = false) {
     if (!(await askConfirm({ title: 'Rétablir les réglages par défaut ?', text: 'Les caractéristiques seront recalculées.', confirmLabel: 'Rétablir', danger: true }))) return false;
     await saveCaracSettings({ workPct: DEFAULT_SETTINGS.workPct, subjectWeights: { ...DEFAULT_SETTINGS.subjectWeights } });
     const nx = fold.nextSibling; fold.remove();
-    await renderCaracsSettings(root, true);
+    await renderCaracsSettings(root, true, { embedded });
     if (nx) root.insertBefore(root.lastChild, nx);
     showToast({ type: 'xp', icon: 'check', title: 'Réglages par défaut', text: 'Caractéristiques recalculées.' }, 3000);
   };

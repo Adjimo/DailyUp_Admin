@@ -16,7 +16,7 @@ import { DAYS, SPORT_TYPES, isSeanceActivity } from '../features/schedule.js';
 
 import { loadAll } from '../features/seed.js';
 
-import { getSleepLog, toggleSleepNight } from '../features/weekly-goals.js';
+import { getSleepLog, runsGoalFor, toggleSleepNight } from '../features/weekly-goals.js';
 
 import { workEntryKeys, workEntryMeta } from '../features/todo-subjects.js';
 import { SUBJECTS, computeWorkXp, formatHours, formatMinutes, parseTimeInput } from '../features/work.js';
@@ -57,17 +57,42 @@ const MOTIFS = [['blessure', 'Blessure'], ['maladie', 'Maladie'], ['vacances', '
 const motifValue = (r) => r === 'malade' ? 'maladie' : (MOTIFS.some(m => m[0] === r) ? r : 'autre');   // « malade » = ancienne valeur déjà enregistrée
 const motifLabel = (r) => MOTIFS.find(m => m[0] === motifValue(r))[1];
 
-async function chooseExcuse(q, wk, cur) {
-  if (!cur) {
-    const c = (await dbAll('completions')).find(x => x.questId === q.id && x.weekKey === wk);
-    if ((c?.actualValue || 0) > 0) { showToast({ type: 'xp', title: 'Rien à justifier', text: 'Tu as déjà fait une sortie cette semaine.' }, 3500); return; }
+// D189 (S3) : UN seul bouton « Justifier une semaine sans sortie » : choix de la SEMAINE (la semaine en cours d'abord), puis du MOTIF.
+// Semaines proposées : la semaine en cours, les semaines déjà justifiées (pour changer le motif ou retirer la justification) et les semaines passées où l'objectif de sorties n'a pas été atteint
+// (0 sortie OU moins que l'objectif : un malus s'applique aussi à une semaine partielle). Une semaine où l'objectif est atteint n'est pas proposée : la justifier changerait la note sans raison.
+const CANCEL = '__cancel';
+async function justifyWeek(q) {
+  const startWk = weekKey(new Date(PENALTIES_START + 'T00:00:00'));
+  const excuses = await getMalusExcuses();
+  const comps = await dbAll('completions');
+  const cur = weekKey(), opts = [];
+  let w = cur;
+  while (w >= startWk && opts.length < 30) {
+    const ex = excuses[`${w}|${q.id}`];
+    const done = comps.find(x => x.questId === q.id && x.weekKey === w)?.actualValue || 0;
+    let goal = 0; if (w !== cur && !ex) goal = await runsGoalFor(w, q);
+    if (w === cur || ex || done < goal) {
+      const d = weekStartDate(w).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
+      const hint = ex ? 'Justifiée : ' + motifLabel(ex.reason) : (w === cur ? 'En cours' : (goal ? `${done} sortie${done > 1 ? 's' : ''} sur ${goal}` : ''));
+      opts.push({ value: w, label: (w === cur ? 'Cette semaine · ' : 'Sem. du ') + d, hint });
+    }
+    w = prevWeekKey(w);
   }
-  const reason = await pickOption({ title: 'Pourquoi pas de séance cette semaine ?', options: MOTIFS.map(([value, label]) => ({ value, label })), value: cur ? motifValue(cur.reason) : undefined });
+  const wk = await pickOption({ title: 'Quelle semaine ?', options: opts, value: cur });
+  if (!wk) return;
+  const ex = excuses[`${wk}|${q.id}`];
+  const choices = MOTIFS.map(([value, label]) => ({ value, label }));
+  if (ex) choices.push({ value: CANCEL, label: 'Retirer le motif', hint: 'La semaine comptera de nouveau dans la note Sport' });
+  const reason = await pickOption({ title: ex ? 'Motif de cette semaine' : 'Pourquoi pas de séance ?', options: choices, value: ex ? motifValue(ex.reason) : undefined });
   if (!reason) return;
-  if (cur) {
-    if (reason === motifValue(cur.reason)) return;
-    const ex = await getMalusExcuses(); const k = `${wk}|${q.id}`;
-    if (ex[k]) { ex[k] = { ...ex[k], reason }; await saveMalusExcuses(ex); }   // changer le motif : étiquette seule, ni XP ni malus touchés
+  if (reason === CANCEL) {
+    if (!await askConfirm({ title: 'Retirer le motif ?', text: 'La semaine comptera de nouveau dans la note Sport.', confirmLabel: 'Oui, retirer', cancelLabel: 'Garder' })) return;
+    await cancelExcuse(q.id, wk);
+    showToast({ type: 'xp', title: L.excusedCancelled, text: 'La semaine compte de nouveau dans la note.' });
+  } else if (ex) {
+    if (reason === motifValue(ex.reason)) return;
+    const all = await getMalusExcuses(); const k = `${wk}|${q.id}`;
+    if (all[k]) { all[k] = { ...all[k], reason }; await saveMalusExcuses(all); }   // changer le motif : étiquette seule, ni XP ni malus touchés
     showToast({ type: 'xp', title: 'Motif modifié', text: motifLabel(reason) }, 3000);
   } else {
     await excuseQuestWeek(q.id, wk, reason, '');
@@ -80,26 +105,12 @@ async function chooseExcuse(q, wk, cur) {
 export async function buildRunsExcuse(q, wk = weekKey()) {
   const wrap = el('div', { class: 'hq-runs-ctl' });
   if (arePenaltiesActive() && wk === weekKey()) {
-    const excuses = await getMalusExcuses();
-    const cur = excuses[`${wk}|${q.id}`];
+    const cur = (await getMalusExcuses())[`${wk}|${q.id}`];
     const row = el('div', { class: 'hq-excuse-row' });
-    row.innerHTML = cur ? `<span class="hq-excused">${iconHtml('tick')} Semaine justifiée : ${motifLabel(cur.reason)}</span>` : '<span class="dim text-xs">Pas de séance cette semaine ?</span>';
-    const eb = el('button', { class: 'btn ghost sm', type: 'button' }, cur ? 'Changer le motif' : 'Indiquer un motif');
-    eb.addEventListener('click', () => chooseExcuse(q, wk, cur));
+    row.innerHTML = cur ? `<span class="hq-excused">${iconHtml('tick')} Cette semaine : justifiée (${motifLabel(cur.reason)})</span>` : '<span></span>';
+    const eb = el('button', { class: 'btn ghost sm', type: 'button' }, 'Justifier une semaine sans sortie');
+    eb.addEventListener('click', () => justifyWeek(q));
     row.appendChild(eb);
-    if (cur) {
-      const cb = el('button', { class: 'btn ghost sm', type: 'button' }, 'Annuler');
-      cb.addEventListener('click', async () => {
-        if (!await askConfirm({ title: 'Annuler la justification ?', text: 'La semaine comptera de nouveau dans la note Sport.', confirmLabel: 'Oui, annuler', cancelLabel: 'Garder' })) return;
-        await cancelExcuse(q.id, wk);
-        await loadAll(); render();
-        showToast({ type: 'xp', title: L.excusedCancelled, text: 'La semaine compte de nouveau dans la note.' });
-      });
-      row.appendChild(cb);
-    }
-    const ob = el('button', { class: 'btn ghost sm', type: 'button' }, 'Autre semaine…');
-    ob.addEventListener('click', () => showRunsExcuseModal(q));
-    row.appendChild(ob);
     wrap.appendChild(row);
   }
   return wrap;
@@ -280,92 +291,4 @@ export async function renderDayDashboard(root, todo) {
   const todoNode = todo ? await todo.build(dateKey) : null;
   root.replaceChildren(...box.childNodes);
   if (todoNode) todo.mount(todoNode);
-}
-
-// Modal : choisir une semaine, un motif (Malade / Autre) et une note facultative.
-export async function showRunsExcuseModal(q) {
-  const startWk = weekKey(new Date(PENALTIES_START + 'T00:00:00'));
-  const weeks = [];
-  let wk = weekKey();
-  while (wk >= startWk && weeks.length < 10) { weeks.push(wk); wk = prevWeekKey(wk); }
-  if (!weeks.length) { showToast({ type: 'err', title: 'Aucune semaine', text: 'Les semaines justifiées démarrent le ' + formatDate(PENALTIES_START) }); return; }
-
-  const excuses = await getMalusExcuses();
-  const completions = await dbAll('completions');
-  for (let i = weeks.length - 1; i >= 0; i--) {
-    const c = completions.find(x => x.questId === q.id && x.weekKey === weeks[i]);
-    if ((c?.actualValue || 0) > 0 && !excuses[`${weeks[i]}|${q.id}`]) weeks.splice(i, 1);
-  }
-  if (!weeks.length) { showToast({ type: 'xp', title: 'Rien à justifier', text: 'Tu as fait au moins une sortie chaque semaine.' }, 3500); return; }
-  const logs = (await dbGet('meta', 'malusLog'))?.value || {};
-  const label = (w) => {
-    const d = weekStartDate(w);
-    const base = 'Sem. du ' + d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
-    const ex = excuses[`${w}|${q.id}`];
-    return base + (w === weekKey() ? ' (en cours)' : '') + (ex ? ' · justifié' : '');
-  };
-
-  const overlay = el('div', { class: 'gpx-preview-overlay' });
-  const modal = el('div', { class: 'gpx-preview-modal' });
-  modal.innerHTML = `
-    <div class="gpx-preview-head">
-      <div class="gpx-preview-title"><span class="gpx-preview-icon">${iconHtml('stethoscope')}</span><span>Justifier une semaine sans sortie</span></div>
-      <button class="gpx-preview-close" aria-label="Fermer">${iconHtml('close')}</button>
-    </div>
-    <div style="padding: 16px 18px;">
-      <label class="dim text-xs" style="display:block; margin-bottom:6px;">Semaine</label>
-      <select class="input" id="ex-week" style="width:100%;">
-        ${weeks.map(w => `<option value="${w}">${label(w)}</option>`).join('')}
-      </select>
-      <div id="ex-info" class="dim text-xs mt-2"></div>
-      <label class="dim text-xs" style="display:block; margin:14px 0 6px;">Motif</label>
-      <select class="input" id="ex-reason" style="width:100%;">
-        ${MOTIFS.map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}
-      </select>
-      <label class="dim text-xs" style="display:block; margin:14px 0 6px;">Précision (facultatif)</label>
-      <input class="input" id="ex-note" type="text" placeholder="ex : grippe, voyage…" style="width:100%;" />
-      <p class="dim text-xs mt-3">Cette semaine est ignorée dans la note Sport.</p>
-    </div>
-    <div class="gpx-preview-actions">
-      <button class="btn ghost" id="ex-cancel-excuse">Annuler la semaine justifiée</button>
-      <button class="btn primary" id="ex-save">Valider</button>
-    </div>
-  `;
-  overlay.appendChild(modal);
-  document.body.appendChild(overlay);
-  enhanceSelect(modal.querySelector('#ex-week'), { title: 'Semaine' }); enhanceSelect(modal.querySelector('#ex-reason'), { title: 'Motif' });
-  const $ = (id) => modal.querySelector(id);
-  const close = () => overlay.remove();
-  $('.gpx-preview-close').addEventListener('click', close);
-
-  const refresh = () => {
-    const w = $('#ex-week').value;
-    const ex = excuses[`${w}|${q.id}`];
-    const entry = logs[w];
-    const bits = [];
-    if (ex) bits.push(`Déjà justifié (${motifLabel(ex.reason).toLowerCase()}${ex.note ? ' : ' + escapeHtml(ex.note) : ''})`);
-    $('#ex-info').innerHTML = bits.join(' · ') || 'Cette semaine n’est pas justifiée.';
-    $('#ex-cancel-excuse').style.display = ex ? '' : 'none';
-    $('#ex-save').disabled = !!ex;
-    if (ex) { $('#ex-reason').value = motifValue(ex.reason); $('#ex-note').value = ex.note || ''; }
-  };
-  $('#ex-week').addEventListener('change', refresh);
-  refresh();
-
-  onAction($('#ex-save'), async () => {
-    const reason = $('#ex-reason').value;
-    const note = $('#ex-note').value.trim();
-    await excuseQuestWeek(q.id, $('#ex-week').value, reason, note);
-    await loadAll();
-    close();
-    render();
-    showToast({ type: 'xp', title: L.excusedWeek, text: 'Cette semaine est ignorée dans la note Sport.' });
-  });
-  onAction($('#ex-cancel-excuse'), async () => {
-    await cancelExcuse(q.id, $('#ex-week').value);
-    await loadAll();
-    close();
-    render();
-    showToast({ type: 'xp', title: L.excusedCancelled, text: 'La semaine compte de nouveau dans la note.' });
-  });
 }

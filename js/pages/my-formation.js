@@ -7,6 +7,9 @@ import { loadMyFormation, screenModel, MSG } from '../features/my-formation.js';
 import { changeFormation, cancelChange, CMSG } from '../features/my-formation-change.js';
 import { formationStep, newChoiceState, formationReady } from './onboarding-steps.js';
 import { openCustomFormation } from './custom-formation.js';
+import { resolveChosen } from '../features/model-edit.js';
+import { weightItems, weightsChanged } from '../features/onboarding-weights.js';
+import { weightsPanel } from './onboarding-weights.js';
 
 const block = (title, r, texts) => el('div', { class: 'mf-block', 'data-mf-block': r.state }, [
   el('div', { class: 'cs-hint' }, title),
@@ -26,19 +29,36 @@ export function changePanel({ state = newChoiceState(), onDone } = {}) {
   const confirm = el('button', { type: 'button', class: 'btn full', 'data-mf-confirm': '1', onclick: async () => {
     if (!formationReady(state)) { armed = false; confirm.textContent = 'Confirmer le changement'; say(CMSG.NOT_READY); return false; }
     if (!armed) { armed = true; confirm.textContent = 'Confirmer encore une fois'; say(CMSG.ARM_CHANGE, false); return false; }
-    const r = await changeFormation({ formationId: state.formationId, chosen: state.chosen });
+    const ws = wState && wState.key === wKey() ? wState : null;
+    const r = await changeFormation({ formationId: state.formationId, chosen: state.chosen, ...(ws && weightsChanged(ws.base, ws.items) ? { items: ws.items } : {}) });
     armed = false; confirm.textContent = 'Confirmer le changement';
     if (!r.ok) { say(r.text); return false; }
     onDone?.(r.text);
   } }, 'Confirmer le changement');
-  const step = formationStep(state, () => { armed = false; confirm.textContent = 'Confirmer le changement'; msg.hidden = true; }, { onCustom: () => openCustomFormation({ onDone }) });
-  node.append(step, confirm, msg);
+  // D190 : parts des compétences réglables (mêmes curseurs que le tutoriel, D185) dès que la formation est prête ; remises à l'exemple si la formation ou les spécialités changent.
+  const wHost = el('div', { 'data-mf-weights': '1' });
+  let wState = null, seq = 0;
+  const wKey = () => `${state.formationId}|${(state.chosen || []).join(',')}`;
+  const drawWeights = async () => {
+    const mine = ++seq;
+    if (!formationReady(state)) { wState = null; wHost.replaceChildren(); return; }
+    if (wState && wState.key === wKey()) return;
+    const rr = await resolveChosen(state.formationId, state.chosen).catch(() => null);
+    if (mine !== seq) return;
+    const base = rr && rr.ok ? weightItems(rr.resolved) : null;
+    wState = base ? { key: wKey(), base, items: base.map((x) => ({ ...x })) } : null;
+    wHost.replaceChildren(...(wState ? [weightsPanel(wState, () => { armed = false; confirm.textContent = 'Confirmer le changement'; })] : []));
+  };
+  const step = formationStep(state, () => { armed = false; confirm.textContent = 'Confirmer le changement'; msg.hidden = true; drawWeights(); }, { onCustom: () => openCustomFormation({ onDone }) });
+  node.append(step, wHost, confirm, msg);
+  drawWeights();
   return node;
 }
 
-export function renderMyFormation(holder) {
-  const fold = el('details', { class: 'card mb-3 cs-fold opt-fold', 'data-my-formation': '1' }, [el('summary', { class: 'cs-fold-head', html: iconHtml('star') + '<span>Ma formation</span>' })]);
-  const body = el('div', { class: 'cs-card' }, []);
+// D190 : `embedded` = section sans dépliant (rangée par la page Options dans son dépliant « Ma formation »).
+export function renderMyFormation(holder, { embedded = false } = {}) {
+  const fold = embedded ? el('div', { class: 'opt-sec', 'data-my-formation': '1' }) : el('details', { class: 'card mb-3 cs-fold opt-fold', 'data-my-formation': '1' }, [el('summary', { class: 'cs-fold-head', html: iconHtml('star') + '<span>Ma formation</span>' })]);
+  const body = el('div', { class: embedded ? 'opt-sec-body' : 'cs-card' }, []);
   fold.appendChild(body); holder.appendChild(fold);
   let note = '';
   const paint = async () => {

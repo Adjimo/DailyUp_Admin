@@ -14,7 +14,7 @@ import { SPORT_TYPES, isRunActivity } from '../features/schedule.js';
 import { loadAll } from '../features/seed.js';
 import { loadMapLibre } from '../features/map-loader.js';
 import { getSportCatalog } from '../features/sports.js';
-import { MAX_PER_SPORT, REVISION_REASONS, planAdd, planRemove, planStep, savePlanForWeek, savePlanRevision, weekPlansView } from '../features/plan-edit.js';
+import { MAX_PER_SPORT, REVISION_REASONS, planAdd, planRemove, planStep, savePlanForWeek, savePlanRevision, userSports, weekPlansView } from '../features/plan-edit.js';
 import * as model from '../features/model.js';
 import { buildSeance, checkSeance, removeSeance, saveSeance, seanceFields, seanceSports, seanceSummary, updateSeance } from '../features/seance.js';
 import { runsGoalFor } from '../features/weekly-goals.js';
@@ -32,6 +32,11 @@ const refreshCaracs = () => recomputeCaracs().catch(err => console.error('Caracs
 
 // Catalogue des sports préchargé avant l'affichage de la page (D188 : la justification est construite dans le bloc des séances, d'un seul coup).
 export async function prefetchSport() {
+  try {   // D189 (S2) : sports du profil, connus avant l'affichage (un dépliant par sport choisi, même vide)
+    const todayMonday = todayKey(startOfWeek()), mdl = await model.getModel(), epoch = model.epochAt(mdl, todayMonday);
+    const v = await weekPlansView(epoch, todayMonday, null, State.activities);
+    State._userSports = userSports(epoch, v.current.planned, v.next.planned);
+  } catch (e) { State._userSports = null; }
   try { State._sportCatalog = await getSportCatalog(); } catch (e) { State._sportCatalog = null; }   // E4.3 : libellés des séances (absent = repli sur l'id du sport)
 }
 
@@ -70,23 +75,13 @@ export function renderSport(root) {
       <div class="dim text-sm">Utilise « + Séance » en haut pour importer un GPX, saisir une course ou une séance d'un autre sport.</div>
     `});
     page.appendChild(empty);
-    root.appendChild(page);
-    return;
-  }
+  } else if (!State.currentActivity) State.currentActivity = [...State.activities].sort((a, b) => b.date.localeCompare(a.date))[0];   // par défaut : la dernière sortie
+  const sel = State.activities.length ? State.currentActivity : null;
 
-  if (!State.currentActivity) State.currentActivity = [...State.activities].sort((a, b) => b.date.localeCompare(a.date))[0];   // par défaut : la dernière sortie
-
-  // Map (sorties sans GPX : pas de carte)
-  if (State.currentActivity.points?.length) {
-    const mapWrap = el('div', { class: 'map-wrap mb-3' });
-    const mapEl = el('div', { class: 'map', id: 'sport-map' });
-    mapWrap.appendChild(mapEl);
-    page.appendChild(mapWrap);
-  }
-
-  // Selected activity card
-  const sel = State.currentActivity;
+  // D189 (S1) : la carte et la fiche de la séance choisie se rangent DANS le dépliant de SON sport (une course ne s'affiche plus au-dessus de tout).
+  const selNodes = [];
   if (sel) {
+    if (sel.points?.length) selNodes.push(el('div', { class: 'map-wrap mb-3' }, [el('div', { class: 'map', id: 'sport-map' })]));
     const typeIcon = activityTypeIcon(sel.type);
     const detailHtml = sel.type === 'seance' ? '' : renderActivityDetailHtml(sel);
     const hasDetail = !!detailHtml && detailHtml.trim().length > 0;
@@ -118,7 +113,7 @@ export function renderSport(root) {
         </div>
       ` : ''}
     `});
-    page.appendChild(card);
+    selNodes.push(card);
     setTimeout(() => {
       card.querySelector('#edit-act').addEventListener('click', () => editActivity(sel));
       onAction(card.querySelector('#del-act'), async () => {
@@ -144,11 +139,11 @@ export function renderSport(root) {
 
   // D187 (R28, partie 2) : un DÉPLIANT PAR SPORT (replié par défaut) ; dedans, la liste des mois (par année, un dépliant d'année seulement s'il y en a plusieurs) ;
   // dans un mois, la liste de ses séances. Rien d'autre (ni distance ni durée ajoutées). Aucune donnée touchée : affichage seul.
-  const sportIds = [...new Set(State.activities.map(a => a.sport || 'course'))];
+  const sportIds = [...new Set([...(State._userSports || []), ...State.activities.map(a => a.sport || 'course')])];   // D189 (S2) : sports du profil d'abord, même sans séance
   const sportOf = (a) => a.sport || 'course';
   const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
   const open3 = State._histOpen = State._histOpen || {};   // clés : 's:<sport>', 'y:<sport>:<année>', 'm:<sport>:<AAAA-MM>'
-  const dropdown = (key, titleHtml, countText, children, cls) => {
+  const dropdown = (key, titleHtml, countText, children, cls, onOpen = null) => {
     if (open3[key] === undefined) open3[key] = false;
     const isOpen = !!open3[key];
     const group = el('div', { class: cls || 'month-group', 'data-hist': key });
@@ -158,6 +153,7 @@ export function renderSport(root) {
     head.addEventListener('click', () => {
       const now = body.classList.toggle('hidden') === false;
       open3[key] = now; head.setAttribute('aria-expanded', String(now));
+      if (now && onOpen) onOpen();
       head.querySelector('.month-chev').textContent = now ? '▴' : '▾';
     });
     group.append(head, body);
@@ -184,18 +180,23 @@ export function renderSport(root) {
     return [...byMonth].map(([ym, list]) => dropdown(`m:${sp}:${ym}`, escapeHtml(cap(new Date(ym + '-01T12:00:00').toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' }))), nSeances(list.length), () => list.map(actButton)));
   };
   page.appendChild(el('h3', { class: 'mb-2' }, 'Mes séances'));
+  const selSport = sel ? sportOf(sel) : null;
   for (const sp of sportIds) {
     const acts = State.activities.filter(a => sportOf(a) === sp);
     const years = [...new Set(acts.map(a => a.date.slice(0, 4)))].sort().reverse();
-    page.appendChild(dropdown(`s:${sp}`, escapeHtml(seanceLabel(sp)), nSeances(acts.length), () => years.length > 1
-      ? years.map(y => { const ya = acts.filter(a => a.date.startsWith(y)); return dropdown(`y:${sp}:${y}`, y, nSeances(ya.length), () => monthGroups(sp, ya)); })
-      : monthGroups(sp, acts), 'month-group sp-sport'));
+    page.appendChild(dropdown(`s:${sp}`, escapeHtml(seanceLabel(sp)), nSeances(acts.length), () => [
+      ...(sp === selSport ? selNodes : []),
+      ...(!acts.length ? [el('div', { class: 'dim text-sm', style: 'padding:6px 2px;' }, 'Aucune séance pour l’instant.')]
+        : years.length > 1
+        ? years.map(y => { const ya = acts.filter(a => a.date.startsWith(y)); return dropdown(`y:${sp}:${y}`, y, nSeances(ya.length), () => monthGroups(sp, ya)); })
+        : monthGroups(sp, acts))
+    ], 'month-group sp-sport', sp === selSport ? () => setTimeout(() => renderMap(sel), 50) : null));
   }
 
   root.appendChild(page);
 
-  // Render map
-  setTimeout(() => renderMap(sel), 50);
+  // Render map (seulement si le dépliant du sport de la séance choisie est ouvert ; sinon à son ouverture)
+  if (sel && State._histOpen?.[`s:${selSport}`]) setTimeout(() => renderMap(sel), 50);
 }
 
 // Style JSON MapLibre 100% custom Orion, en deux palettes (sombre / clair) alignées sur le thème de l'app.
@@ -437,18 +438,21 @@ async function buildPlanCard(box) {
   }
   const lbl = (id) => escapeHtml(catalog.get(id)?.label?.fr || id);
   const curRows = Object.entries(cur.planned).map(([id, n]) => `<div class="flex between text-sm"><span>${lbl(id)}</span><span class="dim">${done[id] || 0} / ${n}</span></div>`).join('') || '<div class="dim text-xs">Pas de plan annoncé.</div>';
+  // D189 (S4) : l'éditeur ne liste que les sports de SA formation (plus de « + Ajouter un sport ») ; D190 : un sport de la formation reste à 1 au minimum, un ancien sport hors formation peut être retiré (« − » à 1).
+  const ep = model.epochAt(mdl, todayMonday);
+  const mine = userSports(ep, cur.planned, nxt.planned, dCur?.planned, dNext.planned);
+  // D190 : les sports de la formation (compétence Sport) sont obligatoires : au moins 1 séance par semaine dans le plan qu'on édite (pas de retrait) ; une semaine sans séance se justifie par un motif.
+  const required = new Set(Object.keys(ep?.sport?.defaultPlan || {}).filter(id => catalog.has(id)));
+  for (const d of [dNext, dCur]) if (d) for (const id of required) if (!(d.planned[id] > 0)) d.planned = { ...d.planned, [id]: 1 };
   const editor = (wk, draft, saveDisabled) => {
-    const rows = Object.entries(draft.planned).map(([id, n]) => `<div class="flex between" style="align-items:center; margin:4px 0;">
-      <span>${lbl(id)}</span>
+    const rows = mine.map(id => { const n = draft.planned[id] || 0, floor = required.has(id) ? 1 : 0; return `<div class="flex between" style="align-items:center; margin:4px 0;">
+      <span class="${n ? '' : 'dim'}">${lbl(id)}</span>
       <span class="flex gap-2" style="align-items:center;">
-        <button class="cnt-btn pl-step" data-w="${wk}" data-s="${id}" data-d="-1" aria-label="Moins de séances de ${lbl(id)}" ${n <= 1 ? 'disabled' : ''}>−</button>
+        <button class="cnt-btn pl-step" data-w="${wk}" data-s="${id}" data-d="-1" aria-label="Moins de séances de ${lbl(id)}" ${n <= floor ? 'disabled' : ''}>−</button>
         <span class="cnt-val">${n}</span>
         <button class="cnt-btn plus pl-step" data-w="${wk}" data-s="${id}" data-d="1" aria-label="Plus de séances de ${lbl(id)}" ${n >= MAX_PER_SPORT ? 'disabled' : ''}>+</button>
-        <button class="btn ghost sm pl-del" data-w="${wk}" data-s="${id}" aria-label="Retirer ${lbl(id)}">${iconHtml('close')}</button>
-      </span></div>`).join('');
-    const free = [...catalog.sports.values()].filter(x => !draft.planned[x.id]);
+      </span></div>`; }).join('') || '<div class="dim text-sm">Aucun sport dans ta formation.</div>';
     return `${rows}
-    <select class="input pl-add" data-w="${wk}" style="width:100%; margin-top:8px;"><option value="">+ Ajouter un sport</option>${free.map(x => `<option value="${x.id}">${escapeHtml(x.label.fr)}</option>`).join('')}</select>
     <div class="dim text-xs mt-1 pl-err" data-w="${wk}" style="color:var(--danger);"></div>
     <button class="btn-gpx pl-save mt-2" data-w="${wk}" ${saveDisabled || !Object.keys(draft.planned).length ? 'disabled' : ''}>Enregistrer le plan</button>`;
   };
@@ -463,12 +467,13 @@ async function buildPlanCard(box) {
     ${editor(nxt.monday, dNext, sameNext)}`;
   box.innerHTML = `<div style="font-weight:600;" class="mb-1">Séances par semaine</div>${body}`;
   if (exCtl && exCtl.childNodes.length) { const ex = el('div', { class: 'sp-excuse' }); ex.appendChild(exCtl); box.appendChild(ex); }
-  enhanceSelects(box, { title: 'Ajouter un sport', skipEmpty: true });
   const err = (wk, m) => { const n = box.querySelector(`.pl-err[data-w="${wk}"]`); if (n) n.textContent = m; };
   const apply = (wk, r) => { if (!r.ok) { err(wk, r.reason === 'too-many-sports' ? 'Nombre maximum de sports atteint.' : r.reason === 'max' ? 'Maximum atteint.' : ''); return; } drafts[wk].planned = r.plan; buildPlanCard(box); };
-  box.querySelectorAll('.pl-step').forEach(b => b.addEventListener('click', () => apply(b.dataset.w, planStep(drafts[b.dataset.w].planned, b.dataset.s, Number(b.dataset.d)))));
-  box.querySelectorAll('.pl-del').forEach(b => b.addEventListener('click', () => apply(b.dataset.w, planRemove(drafts[b.dataset.w].planned, b.dataset.s))));
-  box.querySelectorAll('.pl-add').forEach(s => s.addEventListener('change', (e) => { if (e.target.value) apply(s.dataset.w, planAdd(drafts[s.dataset.w].planned, e.target.value, catalog)); }));
+  box.querySelectorAll('.pl-step').forEach(b => b.addEventListener('click', () => {
+    const pl = drafts[b.dataset.w].planned, id = b.dataset.s, d = Number(b.dataset.d), n = pl[id] || 0;
+    if (d < 0 && required.has(id) && n <= 1) return;   // D190 : sport de la formation, jamais retiré
+    apply(b.dataset.w, n === 0 ? planAdd(pl, id, catalog) : (n === 1 && d < 0 ? planRemove(pl, id) : planStep(pl, id, d)));
+  }));
   box.querySelector('.pl-rev-open')?.addEventListener('click', async () => {
     const reason = await pickOption({ title: 'Pourquoi modifier le plan ?', options: REVISION_CHOICES.filter(v => REVISION_REASONS.includes(v)).map(v => ({ value: v, label: REASON_LABELS[v] })) });
     if (!reason) return;
