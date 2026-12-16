@@ -9,7 +9,7 @@ const KEY = 'userPrefs';
 // hours : null = horaires d'origine ; sinon 7 jours (lundi → dimanche) { bed, end } en minutes depuis minuit (bed peut dépasser 1440).
 // colles : false = emploi du temps de la classe sans les colles du groupe 8.
 // theme : 'dark' (par défaut) | 'light'. planColors : couleurs du planning choisies par l'utilisateur (clé = catégorie).
-const DEFAULTS = { v: 1, sport: true, gamify: true, onboarded: false, hours: null, colles: true, who: '', theme: 'dark', palette: 'cuivre', deadline: true, planColors: {}, planColorsPal: null, periodTemplate: null, periodDays: {} };
+const DEFAULTS = { v: 1, sport: true, gamify: true, onboarded: false, hours: null, colles: true, who: '', theme: 'dark', palette: 'cuivre', deadline: true, timer: false, focus: { on: false, awake: true, remind: true, profile: 'moderate', strict: false, allowed: [] }, planColors: {}, planColorsPal: null, periodTemplate: null, periodDays: {} };
 // Planning simplifié des vacances et révisions : blocs { start, end, kind: 'work' | 'pause' } ; hors blocs = soirée libre (ni affichée ni comptée).
 // periodTemplate : modèle commun à toutes ces périodes (null = modèle par défaut) ; periodDays : blocs propres à une date.
 export const DEFAULT_PERIOD_BLOCKS = [
@@ -23,7 +23,8 @@ const validBlocks = (b) => Array.isArray(b) && b.every(x => x && TIME_RE.test(x.
 export const DEFAULT_HOURS = () => [22 * 60, 22 * 60, 22 * 60, 22 * 60, 22 * 60, 17 * 60 + 30, 18 * 60].map(end => ({ bed: 23 * 60 + 30, end }))   // fins de travail d'origine du planning;
 let cache = null;
 
-const clean = (v) => ({ ...DEFAULTS, ...(v || {}), v: 1, sport: v?.sport !== false, gamify: v?.gamify !== false, colles: v?.colles !== false, who: typeof v?.who === 'string' && (programs()[v.who] || !hasPrograms()) ? v.who : defaultWho(), hours: Array.isArray(v?.hours) && v.hours.length === 7 ? v.hours : null, theme: v?.theme === 'light' ? 'light' : 'dark', palette: typeof v?.palette === 'string' ? v.palette : 'cuivre', deadline: v?.deadline !== false, planColors: (v?.planColors && typeof v.planColors === 'object') ? v.planColors : {}, planColorsPal: typeof v?.planColorsPal === 'string' ? v.planColorsPal : null, periodTemplate: validBlocks(v?.periodTemplate), periodDays: Object.fromEntries(Object.entries(v?.periodDays || {}).map(([k, b]) => [k, validBlocks(b)]).filter(([, b]) => b)) });
+const cleanFocus = (v) => ({ on: v?.on === true, awake: v?.awake !== false, remind: v?.remind !== false, profile: ['light', 'moderate', 'strict', 'custom'].includes(v?.profile) ? v.profile : 'moderate', strict: v?.strict === true, allowed: Array.isArray(v?.allowed) ? [...new Set(v.allowed.filter(x => typeof x === 'string' && x))].slice(0, 200) : [] });   // Mode Focus (features/focus.js)
+const clean = (v) => ({ ...DEFAULTS, ...(v || {}), v: 1, sport: v?.sport !== false, gamify: v?.gamify !== false, colles: v?.colles !== false, who: typeof v?.who === 'string' && (programs()[v.who] || !hasPrograms()) ? v.who : defaultWho(), hours: Array.isArray(v?.hours) && v.hours.length === 7 ? v.hours : null, theme: v?.theme === 'light' ? 'light' : 'dark', palette: typeof v?.palette === 'string' ? v.palette : 'cuivre', deadline: v?.deadline !== false, timer: v?.timer === true, focus: cleanFocus(v?.focus), planColors: (v?.planColors && typeof v.planColors === 'object') ? v.planColors : {}, planColorsPal: typeof v?.planColorsPal === 'string' ? v.planColorsPal : null, periodTemplate: validBlocks(v?.periodTemplate), periodDays: Object.fromEntries(Object.entries(v?.periodDays || {}).map(([k, b]) => [k, validBlocks(b)]).filter(([, b]) => b)) });
 
 export async function loadPrefs() { if (!cache) cache = clean((await dbGet('meta', KEY))?.value); return cache; }
 export const prefsNow = () => cache || (cache = clean(null));
@@ -32,6 +33,7 @@ export const sportOn = () => prefsNow().sport;
 export const colleProgramNow = () => programNow(prefsNow().who);
 export const gamifyOn = () => prefsNow().gamify;
 export const deadlineOn = () => prefsNow().deadline;
+export const timerOn = () => prefsNow().timer;   // D199
 
 export async function savePrefs(patch) {
   cache = clean({ ...prefsNow(), ...patch });
@@ -53,8 +55,8 @@ export function applyTheme(t = themeNow()) {
 // Couleurs du planning : catégories modifiables (cours, colle, DS, temps libre) + « autre » pour les créneaux ajoutés.
 export const PLAN_CATS = [
   { key: 'cours', label: 'Cours', def: '#8C8579' },
-  { key: 'colle', label: 'Colle', def: '#C8814A' },
-  { key: 'ds',    label: 'DS',    def: '#D95F36' },
+  { key: 'colle', label: 'Oral', def: '#C8814A' },
+  { key: 'ds',    label: 'Examen', def: '#D95F36' },
   { key: 'echeance', label: 'Échéance', def: '#E3B089' },
   { key: 'pause', label: 'Pause repas', def: '#7A7468' },
   { key: 'libre', label: 'Temps libre', def: '#6F6859' },
