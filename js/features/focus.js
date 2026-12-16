@@ -16,7 +16,7 @@ export const PROFILES = {
 // Pont natif FACULTATIF : plugin Capacitor « DailyUpFocus » (à écrire : iOS Screen Time, Android service d'accessibilité).
 // Absent dans la PWA : tout reste inactif et l'option est seulement expliquée dans Options.
 let _pl = null;
-const plugin = () => { try { if (!_pl && window.Capacitor?.isNativePlatform?.() && window.Capacitor.isPluginAvailable?.('DailyUpFocus')) _pl = window.Capacitor.registerPlugin('DailyUpFocus'); } catch { _pl = null; } return _pl; };   // pas de bundler : on passe par le global Capacitor
+const plugin = () => { try { const c = window.Capacitor; if (!_pl && c) _pl = c.Plugins?.DailyUpFocus || (c.isPluginAvailable?.('DailyUpFocus') && c.registerPlugin?.('DailyUpFocus')) || null; } catch { _pl = null; } return _pl; };   // pas de bundler : le pont natif remplit Capacitor.Plugins
 export const nativeAvailable = () => !!plugin();
 export const nativePlatform = () => (plugin() ? window.Capacitor.getPlatform?.() || '' : '');   // 'ios' | 'android' | ''
 // Apps toujours autorisées (non retirables) ; le reste est bloqué par défaut. `allowed` = exceptions choisies par l'utilisateur.
