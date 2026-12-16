@@ -1,0 +1,29 @@
+name: APK DailyUp
+on: workflow_dispatch
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - name: Construire
+        run: |
+          set -e
+          DIR=$(find . -name capacitor.config.json -path '*native*' -not -path '*/node_modules/*' | sort | tail -n 1 | xargs dirname)
+          cd "$DIR"
+          mkdir -p www
+          cp -r ../index.html ../manifest.json ../sw.js ../style.css ../js ../icons ../data www/
+          npm install
+          npx cap add android
+          npx cap sync android
+          sed -i "s#^\( *\)classpath 'com.android.tools.build:gradle.*#&\n\1classpath 'org.jetbrains.kotlin:kotlin-gradle-plugin:1.9.24'#" android/build.gradle
+          sed -i "s/minSdkVersion = .*/minSdkVersion = 24/" android/variables.gradle
+          cd android
+          ./gradlew assembleDebug
+          mkdir -p "$GITHUB_WORKSPACE/sortie"
+          cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/sortie/DailyUp.apk"
+      - uses: actions/upload-artifact@v4
+        with: { name: DailyUp-apk, path: sortie/DailyUp.apk }
