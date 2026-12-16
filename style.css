@@ -2447,3 +2447,35 @@ input[type=range].cf-range:disabled { opacity: .4; }
 
 /* D194 : le toucher sur la barre d'un curseur ne fait rien (ui/range-guard.js gère le bouton). */
 input[type=range] { pointer-events: none; }
+
+/* D196 : Options — un seul style d'intitulé de catégorie, et « Ma formation » resserrée. */
+.opt-fold .opt-sub { font-size: .8rem; font-weight: 700; color: var(--accent); margin: 0 0 10px; }
+.opt-fold .opt-sub-sec { margin-top: 18px; padding-top: 14px; border-top: 2px solid var(--border); }
+[data-opt-formation] .opt-sec-body { gap: 4px; }
+[data-opt-formation] .cs-hint { margin: 0; }
+[data-opt-formation] .btn.full { margin-top: 8px; }
+[data-opt-formation] input[type=number] { padding-top: 6px; padding-bottom: 6px; min-height: 0; }
+[data-opt-formation] .cs-group { margin: 4px 0 0; }
+[data-opt-formation] .cs-group-head { color: var(--text); font-weight: 500; font-size: .9rem; padding-top: 8px; padding-bottom: 8px; }
+[data-opt-formation] .cs-group + * { margin-top: 8px; }
+[data-opt-formation] [data-sport-row] { padding: 2px 0 !important; }
+
+/* D197 : boutons d'action des créneaux, faciles à toucher. */
+.pl-form .btn.pl-act { min-height: 56px; font-size: 1.05rem; margin-top: 8px; }
+.pl-form [hidden], .pl-form-in[hidden], .pl-field[hidden] { display: none !important; }   /* D197 : un bloc masqué le reste vraiment */
+.pl-row2 > *, .pl-row2 input { min-width: 0; }
+
+/* D199-D201 : chrono = temps + grande icône ▶ / ■ ; toute la ligne reste touchable. */
+.sub-timer { display: flex; flex-direction: column; align-items: center; gap: 2px; background: none; border: 0; padding: 0; margin: 0; color: var(--gold); flex: none; cursor: pointer; -webkit-tap-highlight-color: transparent; font-variant-numeric: tabular-nums; }
+.sub-timer .st-t { font-family: var(--font-mono); font-size: 0.9rem; font-weight: 600; line-height: 1.1; }
+.sub-timer svg { display: block; color: var(--text-dim); }
+.sub-timer.on, .sub-timer.on svg { color: var(--accent); }
+.sub:has(.sub-timer) { cursor: pointer; }
+.sub.timing { border-color: var(--accent); }
+
+/* Mode Focus : message de retour dans l'app pendant le chrono */
+.focus-return .focus-modal { text-align: center; display: flex; flex-direction: column; gap: 12px; padding: 24px 20px; }
+.focus-return .focus-modal h3 { margin: 0; }
+.focus-return .focus-modal p { margin: 0; }
+.sub.timing.focusing .sub-label::after { content: ' · Focus actif'; font-size: .8em; opacity: .7; }
+.sw[disabled] { opacity: .4; pointer-events: none; }
