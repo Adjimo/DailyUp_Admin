@@ -30,7 +30,7 @@ class DailyUpFocusPlugin : Plugin() {
     @PluginMethod fun start(call: PluginCall) {
         if (!serviceOn()) { call.reject("permission"); return }
         val allowed = mutableSetOf<String>(); call.getArray("allowed")?.toList<String>()?.let { allowed.addAll(it) }
-        FocusState.set(context, true, allowed); call.resolve()
+        FocusState.setTheme(context, call.getObject("theme")); FocusState.set(context, true, allowed); call.resolve()
     }
     @PluginMethod fun stop(call: PluginCall) { FocusState.set(context, false, emptySet()); call.resolve() }
     @PluginMethod fun emergencyPause(call: PluginCall) { FocusState.pause(context, call.getInt("minutes") ?: 5); call.resolve() }

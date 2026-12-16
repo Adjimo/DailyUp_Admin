@@ -10,6 +10,12 @@ object FocusState {
         p(c).all.keys.filter { it.startsWith("pass_") }.forEach { e.remove(it) }
         e.putBoolean("active", on).putStringSet("allowed", allowed).putInt("passes", 0).putLong("pausedUntil", 0).apply()
     }
+    fun setTheme(c: Context, t: org.json.JSONObject?) {
+        val e = p(c).edit()
+        listOf("bg", "text", "dim", "accent").forEach { k -> e.putString("c_$k", t?.optString(k, "") ?: "") }
+        e.apply()
+    }
+    fun color(c: Context, key: String, def: String) = android.graphics.Color.parseColor(p(c).getString("c_$key", "")?.takeIf { it.startsWith("#") } ?: def)
     fun passed(c: Context, pkg: String) = System.currentTimeMillis() < p(c).getLong("pass_$pkg", 0)
     fun allowed(c: Context): Set<String> = p(c).getStringSet("allowed", emptySet()) ?: emptySet()
     fun pause(c: Context, minutes: Int) = p(c).edit().putLong("pausedUntil", System.currentTimeMillis() + minutes * 60_000L).apply()
