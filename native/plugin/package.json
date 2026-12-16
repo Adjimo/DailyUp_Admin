@@ -1,0 +1,2 @@
+{ "name": "dailyup-focus-plugin", "version": "0.1.0", "main": "index.js", "capacitor": { "ios": { "src": "." }, "android": { "src": "." } },
+  "peerDependencies": { "@capacitor/core": "^6.0.0" } }
