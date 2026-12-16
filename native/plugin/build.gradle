@@ -1,4 +1,5 @@
 apply plugin: 'com.android.library'
 apply plugin: 'org.jetbrains.kotlin.android'
 android { namespace "app.dailyup.focus"; compileSdk 34; defaultConfig { minSdk 24 }; sourceSets { main { java.srcDirs = ['src/main']; kotlin.srcDirs = ['src/main'] } } }
-dependencies { implementation project(':capacitor-android') }
+android { compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }; kotlinOptions { jvmTarget = '17' } }
+dependencies { implementation project(':capacitor-android'); implementation 'androidx.appcompat:appcompat:1.6.1' }
