@@ -14,6 +14,9 @@ jobs:
           set -e
           DIR=$(find . -name capacitor.config.json -path '*native*' -not -path '*/node_modules/*' | sort | tail -n 1 | xargs dirname)
           cd "$DIR"
+          echo "DOSSIER CONSTRUIT : $DIR"
+          grep "APP_VERSION =" ../js/core/state.js
+          grep -q "FocusState.color" plugin/src/main/BlockActivity.kt && echo "ECRAN DE BLOCAGE : NOUVEAU" || { echo "ECRAN DE BLOCAGE : ANCIEN"; exit 1; }
           mkdir -p www
           cp -r ../index.html ../manifest.json ../sw.js ../style.css ../js ../icons ../data www/
           npm install
@@ -29,4 +32,4 @@ jobs:
           mkdir -p "$GITHUB_WORKSPACE/sortie"
           cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/sortie/DailyUp.apk"
       - uses: actions/upload-artifact@v4
-        with: { name: DailyUp-apk, path: sortie/DailyUp.apk }
+        with: { name: "DailyUp-apk-${{ github.run_number }}", path: sortie/DailyUp.apk }
