@@ -26,7 +26,16 @@ export async function nativeRequest() { try { return !!(await plugin()?.requestP
 export const nativePick = async () => { try { return await plugin()?.pickApps?.(); } catch { return null; } };   // iOS : sélecteur système des apps autorisées
 export const nativeListApps = async () => { try { return (await plugin()?.listApps?.())?.apps || []; } catch { return []; } };   // Android
 export const nativePause = async (minutes = 5) => { try { await plugin()?.emergencyPause({ minutes }); return true; } catch { return false; } };
-async function nativeStart() { try { const c = focusCfg(); if (c.strict && plugin()) await plugin().start({ always: ALWAYS_ALLOWED, allowed: c.allowed || [], emergencyMinutes: 5 }); } catch {} }
+// Couleurs du thème choisi, converties en #rrggbb pour l'écran de blocage natif.
+function themeColors() {
+  const css = getComputedStyle(document.body), ctx = document.createElement('canvas').getContext('2d'), out = {};
+  for (const [k, name] of [['bg', '--bg-0'], ['text', '--text'], ['dim', '--text-dim'], ['accent', '--accent']]) {
+    ctx.fillStyle = '#000'; ctx.fillStyle = css.getPropertyValue(name).trim();
+    if (ctx.fillStyle.startsWith('#') && css.getPropertyValue(name).trim()) out[k] = ctx.fillStyle;
+  }
+  return out;
+}
+async function nativeStart() { try { const c = focusCfg(); if (c.strict && plugin()) await plugin().start({ always: ALWAYS_ALLOWED, allowed: c.allowed || [], emergencyMinutes: 5, theme: themeColors() }); } catch {} }
 export async function nativeStop() { try { await plugin()?.stop(); } catch {} }
 export const focusCfg = () => ({ ...FOCUS_DEFAULTS, ...(prefsNow().focus || {}) });
 export const focusOn = () => focusCfg().on === true;
@@ -91,7 +100,7 @@ export function initFocus(onReturn) {
     await holdScreen(); await focusResume(); s = (await getSession()) || s;
     if (!s.hiddenAt) return;
     const away = Math.round((Date.now() - new Date(s.hiddenAt).getTime()) / 1000); s.hiddenAt = null;
-    if (away >= MIN_AWAY) { s.leaves.push({ at: new Date().toISOString(), away }); await putSession(s); if (focusCfg().remind) onReturn?.({ away, leaves: s.leaves.length, awaySeconds: s.leaves.reduce((a, l) => a + l.away, 0) }); }
+    if (away >= MIN_AWAY) { s.leaves.push({ at: new Date().toISOString(), away }); await putSession(s); if (focusCfg().remind && !blockingOn()) onReturn?.({ away, leaves: s.leaves.length, awaySeconds: s.leaves.reduce((a, l) => a + l.away, 0) }); }
     else await putSession(s);
   });
   // Filet de sécurité : au lancement, si AUCUN chrono n'est en cours, on lève tout blocage natif resté actif (app tuée, chrono arrêté ailleurs, Focus désactivé).
