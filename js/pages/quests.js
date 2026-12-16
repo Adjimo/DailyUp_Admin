@@ -8,7 +8,7 @@ import { dbAll, dbGet } from '../core/db.js';
 import { ghostBefore } from '../core/thresholds.js';
 
 import { State } from '../core/state.js';
-import { bedLabelFor, sportOn, gamifyOn } from '../features/prefs.js';
+import { bedLabelFor, sportOn, gamifyOn, timerOn } from '../features/prefs.js';
 
 import { PENALTIES_START, arePenaltiesActive, cancelExcuse, excuseQuestWeek, getMalusExcuses, saveMalusExcuses, setSubjectMinutesSmart } from '../features/penalties.js';
 import { recomputeAutoQuests } from '../features/quests.js';
@@ -29,6 +29,8 @@ import { render } from '../ui/router.js';
 import { renderDayTodo } from '../ui/todo-widgets.js';
 
 import { dailyGoalHours } from '../features/work-goals.js';
+import { blockingOn, focusOn, focusPause, focusPausedUntil, focusResume } from '../features/focus.js';
+import { clockText, getTimer, startTimer, stopTimer, timerSeconds } from '../features/timer.js';
 import { askConfirm, enhanceSelect, pickOption } from '../ui/sheet.js';
 
 
@@ -261,11 +263,70 @@ export async function renderDayDashboard(root, todo) {
     const grid = box.querySelector('#subjects-grid');
     // Matières = sous-compétences de catégorie travail (Maths, Physique, SI / Info, Anglais, Français) ; « Autre » seulement s'il a déjà du temps saisi.
     const keys = workEntryKeys(workLog?.bySubject);
+    const useTimer = timerOn() && dateKey === todayKey();   // D199 : chronomètre à la place de la saisie, pour aujourd'hui seulement
+    const timerState = { running: useTimer ? await getTimer() : null, actual: actualMinutes };
+    const rows = {};   // D201 : tout se met à jour sur place (pas de re-rendu de la page)
+    const ICON_PLAY = '<svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><circle cx="12" cy="12" r="10.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M10 8l6 4-6 4z" fill="currentColor"/></svg>';
+    const ICON_STOP = '<svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><circle cx="12" cy="12" r="10.5" fill="currentColor"/><rect x="8.5" y="8.5" width="7" height="7" rx="1" fill="#1a1a1a"/></svg>';
+    const applyTotals = () => {
+      const blockEl = grid.closest('.block.work'); if (!blockEl || !goalHours) return;   // (box est vidé une fois la page posée)
+      const ratio = timerState.actual / (goalHours * 60), col = ratio < 0.5 ? '#7d7664' : ratio < 1 ? (window.DUPalette?.tint('#E3B089') || '#E3B089') : (window.DUPalette?.tint('#D08A4E') || '#D08A4E');
+      const pct = blockEl.querySelector('.work-pct'), fill = blockEl.querySelector('.work-fill'), txt = blockEl.querySelector('.block-body .dim.text-xs');
+      if (pct) { pct.textContent = Math.round(ratio * 100) + '%'; pct.style.color = col; }
+      if (fill) { fill.style.width = Math.min(100, ratio * 100) + '%'; fill.style.background = col; }
+      if (txt) txt.textContent = `${formatMinutes(timerState.actual)} / ${formatHours(goalHours)}`;
+      blockEl.classList.toggle('done', ratio >= 1);
+    };
+    // Pause d'urgence : visible seulement pendant un chrono avec blocage natif actif.
+    const pauseBtn = el('button', { type: 'button', class: 'btn', style: 'grid-column: 1 / -1; width: 100%; display: none;' }, 'Pause d’urgence 5 min');
+    let pauseEnd;
+    const paintPause = async () => {
+      const show = useTimer && !!timerState.running && blockingOn();
+      pauseBtn.style.display = show ? '' : 'none';
+      if (!show) return;
+      await focusResume();
+      const until = await focusPausedUntil(), paused = until > Date.now();
+      pauseBtn.disabled = paused;
+      pauseBtn.textContent = paused ? `Blocage en pause jusqu’à ${new Date(until).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}` : 'Pause d’urgence 5 min';
+      clearTimeout(pauseEnd); if (paused) pauseEnd = setTimeout(paintPause, until - Date.now() + 500);
+    };
+    pauseBtn.addEventListener('click', async () => {
+      if (!(await focusPause(5))) showToast({ type: 'xp', title: 'Pause impossible', text: 'Arrête le chrono pour lever le blocage.' });
+      await paintPause();
+    });
     for (const key of keys) {
       const meta = workEntryMeta(key, SUBJECTS);
-      const minutes = workLog?.bySubject?.[key] || 0;
       const sub = el('div', { class: 'sub' });
       sub.innerHTML = `<label class="sub-label">${iconHtml(meta.icon)} ${meta.label}</label>`;
+      if (useTimer) {
+        const row = rows[key] = { minutes: workLog?.bySubject?.[key] || 0 };
+        const btn = row.btn = el('button', { type: 'button', class: 'sub-timer' });
+        row.paint = () => {
+          const on = timerState.running?.subject === key;
+          btn.classList.toggle('on', on); sub.classList.toggle('timing', on); sub.classList.toggle('focusing', on && focusOn());
+          btn.setAttribute('aria-label', `${on ? 'Arrêter' : 'Lancer'} le chronomètre ${meta.label}`);
+          btn.innerHTML = `<span class="st-t">${on ? clockText(timerSeconds(timerState.running)) : (row.minutes ? formatMinutes(row.minutes) : '0')}</span>${on ? ICON_STOP : ICON_PLAY}`;
+        };
+        row.paint();
+        const iv = setInterval(() => { if (!btn.isConnected) return clearInterval(iv); if (timerState.running?.subject === key) row.paint(); }, 1000);
+        btn.addEventListener('click', async (e) => {
+          e.stopPropagation();
+          const cur = timerState.running; let res = null;
+          if (cur) {
+            res = await stopTimer(); timerState.running = null;
+            if (res?.minutes && rows[res.subject]) { rows[res.subject].minutes += res.minutes; timerState.actual += res.minutes; applyTotals(); }
+          }
+          if (!cur || cur.subject !== key) { await startTimer(key); timerState.running = await getTimer(); }
+          Object.values(rows).forEach(r => r.paint());
+          paintPause().catch(() => {});
+          loadAll().catch(() => {});
+          if (res) showToast({ type: 'xp', title: res.minutes ? 'Temps ajouté' : 'Trop court', text: (res.minutes ? `${workEntryMeta(res.subject, SUBJECTS).label} : +${formatMinutes(res.minutes)}` : 'Moins d’une minute, non compté.') + (res.focus ? (res.focus.leaves ? ` · Focus : ${res.focus.leaves} sortie${res.focus.leaves > 1 ? 's' : ''} de l’app` : ' · Focus : aucune sortie, bravo') : '') });
+        });
+        sub.addEventListener('click', () => btn.click());   // toute la ligne est touchable
+        sub.appendChild(btn); grid.appendChild(sub);
+        continue;
+      }
+      const minutes = workLog?.bySubject?.[key] || 0;
       const input = el('input', {
         class: 'sub-input',
         type: 'text',
@@ -285,6 +346,7 @@ export async function renderDayDashboard(root, todo) {
       sub.appendChild(input);
       grid.appendChild(sub);
     }
+    if (useTimer) { grid.appendChild(pauseBtn); paintPause().catch(() => {}); }
   }
 
   // Pose atomique : tableau de bord + to-do d'un seul coup (rien ne clignote, rien n'arrive après).

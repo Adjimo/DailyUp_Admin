@@ -11,7 +11,7 @@ import { escapeHtml, el } from '../ui/helpers.js';
 import { iconHtml } from '../ui/icons.js';
 
 export const RELEASE_NOTES = {
-  version: '5.4',
+  version: '5.5',
   items: [
     { icon: 'star', title: 'Formations', text: 'Choisis ta formation parmi plus de 100, ou compose la tienne.' },
     { icon: 'target', title: 'Compétences', text: 'Règle toi-même la part de chaque compétence.' },
@@ -19,6 +19,7 @@ export const RELEASE_NOTES = {
     { icon: 'books', title: 'Stats', text: 'Deux onglets séparés : Travail et Sport.' },
     { icon: 'calendar', title: 'Rythme', text: 'Calendrier par région et emploi du temps modifiable.' },
     { icon: 'gear', title: 'Options', text: 'Réorganisées en cinq rubriques.' },
+    { icon: 'target', title: 'Mode Focus', text: 'Chrono : écran allumé, sorties de l’app comptées, bilan dans Stats.' },
     { icon: 'sparkles', title: 'Interface', text: 'Nouveau tutoriel, menus revus, Accueil et curseurs plus agréables.' },
   ],
 };

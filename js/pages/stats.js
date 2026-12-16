@@ -1,4 +1,5 @@
 // Page Statistiques
+import { focusSummary, awayText } from '../features/focus.js';
 import { todayKey, weekKey, weekDateKeys } from '../core/dates.js';
 import { JOIN_DATE } from '../core/join.js';
 import { statsFloor } from '../core/thresholds.js';
@@ -119,6 +120,8 @@ export function renderStats(root) {
   const totalDur = shown.reduce((s, a) => s + (a.duration || 0), 0);   // E7 L6 : temps de TOUTES les séances (course ou autre sport)
   const runs = acts.length > 0;   // E7 L6 (R21) : km, D+, sorties et records de course seulement pour qui a couru / marché
 
+  const focusBox = el('div'); workPart.appendChild(focusBox);   // Mode Focus : bilan des sessions (rien si aucune)
+  focusSummary().then(f => { if (!f.sessions) return; focusBox.appendChild(el('h3', { class: 'sub-h mb-2', html: iconHtml('target') + ' Mode Focus' })); focusBox.appendChild(el('div', { class: 'card mb-5', html: `<div class="dim text-xs">${f.sessions} session${f.sessions > 1 ? 's' : ''} · ${f.clean} sans sortie de l’app · ${f.leaves} sortie${f.leaves > 1 ? 's' : ''} · ${awayText(f.awaySeconds)} hors de l’app</div>` })); }).catch(() => {});
   sportPart.appendChild(el('h3', { class: 'section-h sport', html: iconHtml('run') + ' Sport' }));
   sportPart.appendChild(el('div', { class: 'card mb-3', html: `
     <div class="totals">
