@@ -1,0 +1,37 @@
+package app.dailyup.focus
+import android.content.ComponentName
+import android.content.Intent
+import android.provider.Settings
+import androidx.activity.result.ActivityResult
+import com.getcapacitor.*
+import com.getcapacitor.annotation.ActivityCallback
+import com.getcapacitor.annotation.CapacitorPlugin
+
+@CapacitorPlugin(name = "DailyUpFocus")
+class DailyUpFocusPlugin : Plugin() {
+    private fun serviceOn(): Boolean {
+        val s = Settings.Secure.getString(context.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES) ?: return false
+        val me = ComponentName(context, FocusAccessibilityService::class.java)
+        return s.split(':').any { ComponentName.unflattenFromString(it) == me }   // accepte la forme courte et la forme longue
+    }
+    // Ouvre les réglages d'accessibilité : c'est l'utilisateur qui active le service (jamais de contournement).
+    @PluginMethod fun requestPermission(call: PluginCall) {
+        if (serviceOn()) { call.resolve(JSObject().put("granted", true)); return }
+        startActivityForResult(call, Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS), "afterSettings")
+    }
+    @ActivityCallback private fun afterSettings(call: PluginCall?, result: ActivityResult) { call?.resolve(JSObject().put("granted", serviceOn())) }
+    @PluginMethod fun listApps(call: PluginCall) {   // apps lançables, pour choisir les exceptions
+        val pm = context.packageManager
+        val arr = JSArray()
+        pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0).forEach {
+            arr.put(JSObject().put("id", it.activityInfo.packageName).put("name", it.loadLabel(pm).toString())) }
+        call.resolve(JSObject().put("apps", arr))
+    }
+    @PluginMethod fun start(call: PluginCall) {
+        if (!serviceOn()) { call.reject("permission"); return }
+        val allowed = mutableSetOf<String>(); call.getArray("allowed")?.toList<String>()?.let { allowed.addAll(it) }
+        FocusState.set(context, true, allowed); call.resolve()
+    }
+    @PluginMethod fun stop(call: PluginCall) { FocusState.set(context, false, emptySet()); call.resolve() }
+    @PluginMethod fun emergencyPause(call: PluginCall) { FocusState.pause(context, call.getInt("minutes") ?: 5); call.resolve() }
+}
