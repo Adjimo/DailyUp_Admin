@@ -19,6 +19,9 @@ jobs:
           npm install
           npx cap add android
           npx cap sync android
+          ICON=$(ls ../icons/app/*512*.png ../icons/app/*192*.png 2>/dev/null | head -n 1)
+          rm -rf android/app/src/main/res/mipmap-anydpi-v26
+          for d in android/app/src/main/res/mipmap-*; do cp "$ICON" "$d/ic_launcher.png"; cp "$ICON" "$d/ic_launcher_round.png"; done
           sed -i "s#^\( *\)classpath 'com.android.tools.build:gradle.*#&\n\1classpath 'org.jetbrains.kotlin:kotlin-gradle-plugin:1.9.24'#" android/build.gradle
           sed -i "s/minSdkVersion = .*/minSdkVersion = 24/" android/variables.gradle
           cd android
