@@ -9,6 +9,14 @@ jobs:
         with: { node-version: 20 }
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 17 }
+      - name: Clé de signature fixe
+        env:
+          KEY_B64: ${{ secrets.DEBUG_KEYSTORE_B64 }}
+        run: |
+          if [ -z "$KEY_B64" ]; then echo "::warning::Secret DEBUG_KEYSTORE_B64 absent : clé temporaire, mise à jour impossible sans désinstaller"; exit 0; fi
+          mkdir -p "$HOME/.android"
+          echo "$KEY_B64" | base64 -d > "$HOME/.android/debug.keystore"
+          keytool -list -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey
       - name: Construire
         run: |
           set -e
@@ -22,9 +30,17 @@ jobs:
           npm install
           npx cap add android
           npx cap sync android
-          ICON=$(ls ../icons/app/*512*.png ../icons/app/*192*.png 2>/dev/null | head -n 1)
-          rm -rf android/app/src/main/res/mipmap-anydpi-v26
-          for d in android/app/src/main/res/mipmap-*; do cp "$ICON" "$d/ic_launcher.png"; cp "$ICON" "$d/ic_launcher_round.png"; done
+          sed -i -E 's/(name="color(Primary|PrimaryDark|Accent)">)#[0-9A-Fa-f]+/\1#C8906A/' android/app/src/main/res/values/colors.xml 2>/dev/null || printf '<resources><color name="colorPrimary">#C8906A</color><color name="colorPrimaryDark">#121212</color><color name="colorAccent">#C8906A</color></resources>' > android/app/src/main/res/values/colors.xml
+          # Icône : version "maskable" en icône adaptative, pour que le téléphone l'arrondisse
+          RES=android/app/src/main/res
+          mkdir -p $RES/drawable $RES/mipmap-anydpi-v26
+          cp ../icons/app/orion-maskable-512.png $RES/drawable/du_icon.png
+          XML='<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android"><background android:drawable="@color/du_icon_bg"/><foreground><inset android:drawable="@drawable/du_icon" android:inset="8%"/></foreground></adaptive-icon>'
+          echo "$XML" > $RES/mipmap-anydpi-v26/ic_launcher.xml
+          echo "$XML" > $RES/mipmap-anydpi-v26/ic_launcher_round.xml
+          echo '<resources><color name="du_icon_bg">#131313</color></resources>' > $RES/values/du_icon.xml
+          for d in $RES/mipmap-*dpi; do cp ../icons/app/orion-192.png "$d/ic_launcher.png"; cp ../icons/app/orion-192.png "$d/ic_launcher_round.png"; done
+          python3 android_icons.py
           sed -i "s#^\( *\)classpath 'com.android.tools.build:gradle.*#&\n\1classpath 'org.jetbrains.kotlin:kotlin-gradle-plugin:1.9.24'#" android/build.gradle
           sed -i "s/minSdkVersion = .*/minSdkVersion = 24/" android/variables.gradle
           cd android
