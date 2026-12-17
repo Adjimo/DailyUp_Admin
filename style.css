@@ -2479,3 +2479,8 @@ input[type=range] { pointer-events: none; }
 .focus-return .focus-modal p { margin: 0; }
 .sub.timing.focusing .sub-label::after { content: ' · Focus actif'; font-size: .8em; opacity: .7; }
 .sw[disabled] { opacity: .4; pointer-events: none; }
+
+/* v5.5.4 : fenêtre d'accord centrée, boutons de notification compacts */
+.gpx-preview-overlay:has(> .focus-modal) { display: flex; align-items: center; justify-content: center; padding: 24px; }
+.gpx-preview-modal.focus-modal { width: 100%; max-width: 340px; height: auto; margin: auto; text-align: center; }
+#rem-auto, #rem-perm { width: auto; font-size: 12px; padding: 6px 12px; }
