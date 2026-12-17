@@ -18,7 +18,7 @@ export function migrationNotice({ status, migrationMeta, seen } = {}) {
     };
   }
   const key = migrationMeta?.backupKey;
-  if (!seen && typeof key === 'string' && key.startsWith(PRE_PREFIX)) {
+  if (!seen && migrationMeta?.hadData !== false && typeof key === 'string' && key.startsWith(PRE_PREFIX)) {
     return {
       kind: 'migrated', title: 'Copie d’avant la mise à jour',
       text: 'Une copie de tes données d’avant la mise à jour est conservée sur cet appareil. Télécharge-la pour la garder en lieu sûr.',

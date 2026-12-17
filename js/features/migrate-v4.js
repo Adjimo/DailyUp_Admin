@@ -80,7 +80,9 @@ export async function migrateToV4({ today = new Date() } = {}) {
   if (!(await dbGet('meta', 'thresholds'))) await dbPut('meta', { key: 'thresholds', value: legacyThresholds() });   // E5.2 : seuils d'avant (15 août / 1er septembre) pour un profil existant
   await dbPut('meta', { key: 'timetable', value: legacyTimetable() });   // E5.3 : constantes de l'emploi du temps converties en données
   const checks = { weeks: plan.check.weeks, maxDiff: plan.check.maxDiff };
-  await dbPut('meta', { key: 'migration', value: { from: '5.3', at: new Date().toISOString(), backupKey, checks } });
+  // Nouvelle installation (aucune saisie) : pas de message « Copie d'avant la mise à jour ».
+  const hadData = (await Promise.all(['workLog', 'activities', 'completions', 'caracHistory'].map(s => dbAll(s)))).some(a => a.length > 0);
+  await dbPut('meta', { key: 'migration', value: { from: '5.3', at: new Date().toISOString(), backupKey, checks, hadData } });
   await dbPut('meta', { key: 'schemaVersion', value: 4 });      // EN DERNIER
   model.invalidateModel(); await loadFlags(); await loadCalendar(); await loadThresholds(); await loadTimetable();
   return { status: 'migrated', backupKey, checks };

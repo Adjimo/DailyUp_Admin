@@ -596,7 +596,6 @@ export async function renderRemindersCard(card) {
   const auto = r.mode === 'auto';
   const today = todayKey();
   const timeFor = (k) => hm(auto ? reminderMinFor(k, r, today) : timeToMin(r[k].time) );
-  const allAuto = auto && r.work.on && r.sleep.on;
   card.innerHTML = `
     <div class="pl-scope rem-mode" role="group" aria-label="Mode des rappels">
       <button type="button" class="pl-seg ${auto ? 'active' : ''}" data-mode="auto">Automatique</button>
@@ -620,8 +619,7 @@ export async function renderRemindersCard(card) {
     <div class="rem-note mt-2">${permTxt}</div>
     <div class="rem-help dim text-xs mt-1" id="rem-help" hidden></div>
     <div class="save-actions mt-2">
-      ${perm !== 'granted' ? '<button class="btn sm" id="rem-perm">Activer les notifications</button>' : ''}
-      ${allAuto ? '' : '<button class="btn sm" id="rem-auto">Activer les notifications automatiques</button>'}
+      ${perm !== 'granted' ? '<button class="btn sm" id="rem-perm">Autoriser les notifications</button>' : ''}
       <button class="add-btn" id="rem-add"><span class="add-plus">+</span> Ajouter une notification</button>
     </div>
   `;
@@ -638,22 +636,19 @@ export async function renderRemindersCard(card) {
       : 'Le téléphone bloque les notifications pour cette app. Pour les réactiver : <b>iPhone</b> : Réglages → Notifications → DailyUp. <b>Android / Chrome</b> : touche le cadenas (ou ⋮) à côté de l\u2019adresse → Autorisations → Notifications → Autoriser. Puis reviens ici.';
   };
   card.querySelectorAll('.rem-mode [data-mode]').forEach(b => b.addEventListener('click', async () => {
-    const cur = await getReminders(); cur.mode = b.dataset.mode; cur.lastFired = {}; await saveReminders(cur);
-    renderRemindersCard(card); checkReminders().catch(() => {});
+    const cur = await getReminders(); cur.mode = b.dataset.mode; cur.lastFired = {};
+    const toAuto = cur.mode === 'auto';
+    if (toAuto) { cur.work.on = true; cur.sleep.on = true; }   // « Automatique » suffit : plus de second bouton d'activation
+    await saveReminders(cur);
+    const st = toAuto && 'Notification' in window && Notification.permission === 'default' ? await askPermission() : null;
+    await renderRemindersCard(card);
+    if (st === 'denied') showHelp(st);
+    checkReminders().catch(() => {});
   }));
   onAction(card.querySelector('#rem-perm'), async () => {
     const st = await askPermission();
     await renderRemindersCard(card);
     if (st === 'denied' || st === 'unsupported') showHelp(st);
-  });
-  onAction(card.querySelector('#rem-auto'), async () => {
-    const cur = await getReminders();
-    cur.mode = 'auto'; cur.work.on = true; cur.sleep.on = true; cur.lastFired = {};
-    await saveReminders(cur);
-    const st = ('Notification' in window && Notification.permission === 'default') ? await askPermission() : (('Notification' in window) ? Notification.permission : 'unsupported');
-    await renderRemindersCard(card);
-    if (st === 'denied' || st === 'unsupported') showHelp(st);
-    checkReminders().catch(() => {});
   });
   card.querySelectorAll('.rem-row[data-kind]').forEach(row => {
     const k = row.dataset.kind;

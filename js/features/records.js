@@ -211,7 +211,7 @@ export function renderFractionneIntervalsHtml(activity) {
     return `
       <div class="interval-row ${isEffort ? 'effort' : 'repos'}">
         <div class="interval-label">${isEffort ? 'Tour ' + lapNum : 'Récup'}</div>
-        <div class="interval-meta">${formatDuration(it.duration)} · ${(it.distance / 1000).toFixed(2)} km · ${formatPace(it.avgPace)}</div>
+        <div class="interval-meta">${formatDuration(it.duration)} · ${(it.distance / 1000).toFixed(2).replace(".", ",")} km · ${formatPace(it.avgPace)}</div>
       </div>
     `;
   }).join('');
@@ -435,7 +435,7 @@ export function seanceRecordRows(records, catalog) {
 }
 
 export function formatRecordValue(type, value) {
-  if (type.metric === 'distanceKm') return `${value.toFixed(2)} km`;
+  if (type.metric === 'distanceKm') return `${value.toFixed(2).replace(".", ",")} km`;
   if (type.metric === 'elevGain')   return `${Math.round(value)} m`;
   if (type.metric === 'duration') {
     const h = Math.floor(value / 3600), m = Math.floor((value % 3600) / 60);
