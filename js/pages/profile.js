@@ -51,8 +51,8 @@ export function renderProfileSections(page, { remindersInto = null } = {}) {
         <input type="file" accept=".json" hidden id="import-file" />
       </label>
     </div>
-    <div class="dim text-xs mt-3" id="auto-backup-info">Chargement…</div>
     <div class="dim text-xs mt-3" id="storage-info"></div>
+    <div class="dim text-xs mt-3" id="auto-backup-info">Chargement…</div>
   `;
   setTimeout(async () => {
     onAction(saveCard.querySelector('#btn-export'), exportData);

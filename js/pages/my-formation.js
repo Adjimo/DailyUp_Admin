@@ -68,9 +68,10 @@ export function renderMyFormation(holder, { embedded = false } = {}) {
     if (s.current) nodes.push(block(t.current, s.current, t));
     if (s.upcoming) nodes.push(block(t.upcoming, s.upcoming, t)); else nodes.push(el('div', { class: 'cs-hint', 'data-mf-none': '1' }, t.noUpcoming));
     const pastRows = s.epochs.filter((r) => r.state === 'past'); // D178 : la formation en cours et celle à venir sont déjà affichées au-dessus
+    const history = [];   // v5.5.7 : rangé après les boutons « Changer de formation », pour ne pas les repousser loin sous une longue liste
     if (pastRows.length) {
-      nodes.push(el('div', { class: 'cs-hint mt-3' }, t.history));
-      for (const r of pastRows) nodes.push(block(r.state === 'past' ? 'Terminée' : r.state === 'current' ? t.current : t.upcoming, r, t));
+      history.push(el('div', { class: 'cs-hint mt-3' }, t.history));
+      for (const r of pastRows) history.push(block(r.state === 'past' ? 'Terminée' : r.state === 'current' ? t.current : t.upcoming, r, t));
     }
     const done = (text) => { note = text; paint(); };
     const slot = el('div', {});
@@ -91,7 +92,7 @@ export function renderMyFormation(holder, { embedded = false } = {}) {
       const custom = el('button', { type: 'button', class: 'btn ghost full mt-3', 'data-mf-custom': '1', onclick: () => { openCustomFormation({ onDone: done }); } }, 'Créer / modifier sur mesure');   // L8.3
       nodes.push(open, slot, custom);
     }
-    body.replaceChildren(...nodes);
+    body.replaceChildren(...nodes, ...history);
   };
   paint();
 }

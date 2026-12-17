@@ -7,10 +7,14 @@ import { el } from '../ui/helpers.js';
 import { modal } from './echeances.js';
 import { getCalendar } from '../core/calendar.js';
 import { hasHistory, applyCalendarPreset } from '../core/calendar-load.js';
+import { showToast } from '../ui/helpers.js';
+import { recomputeCaracs } from '../features/caracs.js';
+import { loadAll } from '../features/seed.js';
 import { customForm } from './calendar-custom.js';
-import { presetChoices, regionChoices, formToOptions, calendarSummary, previewPreset, applyMessage, HISTORY_LOCK_MESSAGE, OWN_DATES_HINT } from '../features/calendar-form.js';
+import { presetChoices, regionChoices, formToOptions, calendarSummary, previewPreset, applyMessage, OWN_DATES_HINT } from '../features/calendar-form.js';
 
 export const SAVED_MESSAGE = 'Calendrier enregistré.';
+const CHANGE_WARNING = 'Tes données sont gardées. Les bilans passés peuvent être recalculés avec les nouvelles vacances.';
 
 // Résumé lisible (année, vacances, jours fériés, semaines propres à la prépa). Aucune écriture.
 export function summaryNode(summary, { current = false } = {}) {
@@ -27,6 +31,8 @@ export function summaryNode(summary, { current = false } = {}) {
 
 // Ouvre la fenêtre. Options injectables pour les tests : `calendar` (calendrier actif), `history` (booléen), `apply` (remplace applyCalendarPreset).
 export function openCalendarChoice(rerender, opts = {}) {
+  if (document.querySelector('.cal-choice')) return () => {};   // double appui : une seule fenêtre
+  let close = null;
   const host = el('div', { class: 'pl-form cal-choice' });
   const choices = presetChoices();
   const current = () => calendarSummary(opts.calendar || getCalendar());
@@ -38,7 +44,7 @@ export function openCalendarChoice(rerender, opts = {}) {
   const list = () => {
     const nodes = [];
     const m = msg(message, failed); if (m) nodes.push(m);
-    if (locked) nodes.push(el('div', { class: 'pl-note', 'data-cal-locked': '1', role: 'status' }, HISTORY_LOCK_MESSAGE));
+    if (locked) nodes.push(el('div', { class: 'pl-note', 'data-cal-locked': '1', role: 'status' }, CHANGE_WARNING));
     nodes.push(el('details', { class: 'cal-current', 'data-cal-current': '1' }, [el('summary', { class: 'tt-day' }, 'Calendrier actuel'), summaryNode(current(), { current: true })]));   // D186 : replié par défaut (écran plus léger)
     if (locked === null) nodes.push(el('div', { class: 'pl-hint', 'data-cal-checking': '1' }, 'Vérification de ton profil…'));
     else {
@@ -46,13 +52,13 @@ export function openCalendarChoice(rerender, opts = {}) {
       const byId = Object.fromEntries(choices.map((z) => [z.id, z]));
       nodes.push(el('h3', { class: 'tt-day' }, 'Ta région'));
       nodes.push(el('div', { class: 'pl-list' }, regionChoices().map((r) => el('button', {
-        type: 'button', class: 'pl-card pl-tap cal-zone', 'data-cal-region': r.id, 'data-cal-zone': r.zone, ...(locked ? { disabled: 'disabled' } : {}),
+        type: 'button', class: 'pl-card pl-tap cal-zone', 'data-cal-region': r.id, 'data-cal-zone': r.zone,
         onclick: () => preview({ ...byId[r.zone], label: `${r.label} · zone ${r.zoneLetter}` })
       }, [el('div', { class: 'pl-body' }, [el('div', { class: 'pl-title' }, r.label), el('div', { class: 'pl-meta' }, r.hint)]), el('span', { class: 'pl-meta' }, `Zone ${r.zoneLetter}`)]))));
       nodes.push(el('h3', { class: 'tt-day' }, 'Autre calendrier'));
       nodes.push(el('div', { class: 'pl-hint' }, OWN_DATES_HINT));
       nodes.push(el('div', { class: 'pl-list' }, choices.filter((z) => z.kind !== 'zone').map((z) => el('button', {
-        type: 'button', class: 'pl-card pl-tap cal-zone', 'data-cal-zone': z.id, ...(locked ? { disabled: 'disabled' } : {}),
+        type: 'button', class: 'pl-card pl-tap cal-zone', 'data-cal-zone': z.id,
         onclick: () => (z.fields.length || z.vacations ? form(z) : preview(z))
       }, [el('div', { class: 'pl-body' }, [el('div', { class: 'pl-title' }, z.label)])]))));
     }
@@ -77,14 +83,17 @@ export function openCalendarChoice(rerender, opts = {}) {
     const tell = (text, bad = true) => { say.hidden = false; say.textContent = text; say.classList.toggle('tt-err', bad); };
     if (!p.ok) nodes.push(el('div', { class: 'pl-note tt-msg tt-err', role: 'alert', 'data-cal-msg': 'err' }, p.message));
     else nodes.push(summaryNode(p.summary));
-    nodes.push(el('div', { class: 'pl-hint' }, 'Ce choix remplace le calendrier actuel. Il ne peut plus changer dès que tu as des données.'));
+    nodes.push(el('div', { class: 'pl-hint' }, 'Ce choix remplace le calendrier actuel. Tu pourras le changer à nouveau.'));
     const go = el('button', { type: 'button', class: 'btn full', 'data-cal-apply': z.id, ...(p.ok ? {} : { disabled: 'disabled' }), onclick: async () => {
       if (!armed) { armed = true; go.textContent = 'Confirmer ce calendrier'; tell('Appuie encore une fois pour enregistrer ce calendrier.', false); return; }
       go.disabled = true;
-      const res = await apply(z.id, formToOptions(z.id, vals || {}));
+      const res = await apply(z.id, formToOptions(z.id, vals || {}), { force: true });
       const m = applyMessage(res);
-      if (m) { failed = true; message = m; if (res && res.reason === 'history') locked = true; list(); return; }
-      failed = false; message = SAVED_MESSAGE; locked = false; list(); rerender?.();
+      if (m) { failed = true; message = m; list(); return; }
+      if (locked) { await recomputeCaracs().catch(() => {}); await loadAll().catch(() => {}); }
+      message = SAVED_MESSAGE;
+      showToast({ type: 'xp', icon: 'check', title: SAVED_MESSAGE, text: z.label }, 3000);
+      close?.();   // ferme tout : le rafraîchissement se fait à la fermeture
     } }, 'Appliquer ce calendrier');
     nodes.push(go, say, el('button', { type: 'button', class: 'btn ghost full', 'data-cal-back': '1', onclick: () => { if (vals) { form(z, vals); return; } message = ''; failed = false; list(); } }, 'Retour'));
     host.replaceChildren(...nodes);
@@ -92,5 +101,6 @@ export function openCalendarChoice(rerender, opts = {}) {
 
   list();
   Promise.resolve(opts.history !== undefined ? opts.history : hasHistory()).then((h) => { locked = !!h; if (host.querySelector('[data-cal-checking]')) list(); }).catch(() => { locked = true; if (host.querySelector('[data-cal-checking]')) list(); });
-  return modal('Calendrier', host, () => rerender?.());
+  close = modal('Calendrier', host, () => rerender?.(message === SAVED_MESSAGE));
+  return close;
 }

@@ -7,6 +7,7 @@ import { SUBJECTS, formatHours, formatMinutes } from '../features/work.js';
 import { CATEGORY_LABEL } from '../features/competences.js';
 import { gamifyOn } from '../features/prefs.js';
 import { el, escapeHtml } from '../ui/helpers.js';
+import { dbAll } from '../core/db.js';
 import { workEntryMeta } from '../features/todo-subjects.js';
 import { COLORS, iconHtml } from '../ui/icons.js';
 
@@ -63,6 +64,7 @@ export async function renderCaracPanels(root, extras = {}) {
   root.replaceChildren();
   root.classList.toggle('no-note', !gamifyOn());   // sans gamification : pas de note, barres seules
   const proj = await projectCurrentWeek();
+  const started = (await dbAll('caracHistory')).length > 0;   // avant le 1er bilan : ni note ni baisse (même règle que la carte « Caractéristiques »)
   const shown = new Set(activeCaracs().map(x => x.id));
   // D180 : les compétences hors de l'ancien ordre (formation choisie, sur mesure) suivent, dans l'ordre de l'époque ; avant, elles n'étaient pas affichées.
   const ids = [...ORDER.filter(x => shown.has(x)), ...activeCaracs().map(x => x.id).filter(x => !ORDER.includes(x))];
@@ -76,7 +78,7 @@ export async function renderCaracPanels(root, extras = {}) {
       <div class="hn-head">
         <span class="hn-ico">${iconHtml(c.icon)}</span>
         <div class="hn-title"><div class="t1"><b>${c.label}</b>${c.cat ? `<i class="cat-chip">${CATEGORY_LABEL[c.cat]}</i>` : ''}</div></div>
-        <span class="hn-note"><span class="hn-to">${f1(p.projected)}</span>${delta}</span>
+        ${started ? `<span class="hn-note"><span class="hn-to">${f1(p.projected)}</span>${delta}</span>` : ''}
       </div>`;
     card.appendChild(el('div', { class: 'hn-body' }, p.comps.map(partEl)));
     if (extras[id]) card.querySelector('.hn-body').appendChild(el('div', { class: 'hn-extra' }, [extras[id]]));

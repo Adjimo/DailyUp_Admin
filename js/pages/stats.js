@@ -87,9 +87,9 @@ export function renderStats(root) {
   workPart.appendChild(el('h3', { class: 'section-h work', html: iconHtml('books') + ' Travail' }));
   workPart.appendChild(el('div', { class: 'card mb-3', html: `
     <div class="totals">
-      <div><div class="t-val grad-text">${(totalWorkMin/60).toFixed(1)}</div><div class="t-lbl">heures cumulées</div></div>
-      <div><div class="t-val grad-text">${(avgWeekMin/60).toFixed(1)}</div><div class="t-lbl">moy. / semaine (h)</div></div>
-      <div><div class="t-val grad-text">${(totalWorkMin/60/Math.max(1,workDays)).toFixed(1)}</div><div class="t-lbl">moy. / jour actif (h)</div></div>
+      <div><div class="t-val grad-text">${(totalWorkMin/60).toFixed(1).replace(".", ",")}</div><div class="t-lbl">heures cumulées</div></div>
+      <div><div class="t-val grad-text">${(avgWeekMin/60).toFixed(1).replace(".", ",")}</div><div class="t-lbl">moy. / semaine (h)</div></div>
+      <div><div class="t-val grad-text">${(totalWorkMin/60/Math.max(1,workDays)).toFixed(1).replace(".", ",")}</div><div class="t-lbl">moy. / jour actif (h)</div></div>
       <div><div class="t-val grad-text" style="color: ${trendPct >= 0 ? 'var(--accent)' : 'var(--danger)'}">${trendPct >= 0 ? '+' : ''}${trendPct}%</div><div class="t-lbl">tendance 4 sem.</div></div>
     </div>
   `}));
@@ -125,7 +125,7 @@ export function renderStats(root) {
   sportPart.appendChild(el('h3', { class: 'section-h sport', html: iconHtml('run') + ' Sport' }));
   sportPart.appendChild(el('div', { class: 'card mb-3', html: `
     <div class="totals">
-      ${runs ? `<div><div class="t-val grad-text">${totalKm.toFixed(1)}</div><div class="t-lbl">km cumulés</div></div>
+      ${runs ? `<div><div class="t-val grad-text">${totalKm.toFixed(1).replace(".", ",")}</div><div class="t-lbl">km cumulés</div></div>
       <div><div class="t-val grad-text">${Math.round(totalDplus)}</div><div class="t-lbl">m de D+</div></div>` : ''}
       <div><div class="t-val grad-text">${totalDur > 0 ? formatDuration(totalDur) : '0 h'}</div><div class="t-lbl">temps en sport</div></div>
       ${runs ? `<div><div class="t-val grad-text">${acts.length}</div><div class="t-lbl">sorties</div></div>` : ''}
@@ -388,7 +388,7 @@ export function renderWorkHeatmap(logs) {
       col.days.forEach(c => {
         if (c.hidden) { html += '<div class="heatmap-cell hm2-off"></div>'; return; }
         detailOf[c.k] = { title: cap(fmtDay(c.k)), sub: '', sum: sumKeys([c.k]) };
-        html += `<button type="button" class="heatmap-cell lvl-${c.level}${c.other ? ' hm2-other' : ''}" data-d="${c.k}" aria-label="${fmtDay(c.k)} : ${(c.mins / 60).toFixed(1)} h"></button>`;
+        html += `<button type="button" class="heatmap-cell lvl-${c.level}${c.other ? ' hm2-other' : ''}" data-d="${c.k}" aria-label="${fmtDay(c.k)} : ${(c.mins / 60).toFixed(1).replace(".", ",")} h"></button>`;
       });
       const id = `w${bi}-${ci}`;
       const first = col.days.find(d => !d.hidden), last = [...col.days].reverse().find(d => !d.hidden);

@@ -1,6 +1,7 @@
-// Page Options (rouage de l'Accueil). D190 : 5 dépliants dans un ordre logique : Ma formation (formation + objectifs), Mon rythme (calendrier, emploi du temps, horaires),
-// Apparence, Fonctionnalités (interrupteurs + rappels), Sauvegarde. Mêmes réglages qu'avant, rien de supprimé.
+// Page Options (rouage de l'Accueil). 5 dépliants : Ma formation (formation, sports), Mon rythme (calendrier, emploi du temps, horaires, objectifs, rappels : tout ce qui dépend
+// du temps libre), Apparence, Fonctionnalités (interrupteurs, chrono, Mode Focus), Sauvegarde. v5.5.7 : Objectifs et Rappels rangés avec les Horaires dont ils dépendent. Rien de supprimé.
 import { el, showToast } from '../ui/helpers.js';
+import { openPanel } from '../ui/sheet.js';
 import { iconHtml } from '../ui/icons.js';
 import { navigate } from '../ui/router.js';
 import { renderCaracsSettings } from './caracs-settings.js';
@@ -48,9 +49,7 @@ export function renderOptions(root) {
   const formationFold = fold('star', 'Ma formation', null, { 'data-opt-formation': '1' });
   const sportsHolder = el('div', { 'data-my-sports': '1' });
   const sportsSec = el('div', {});
-  formationFold.appendChild(el('div', { class: 'cs-card' }, [formationHolder, sub('Objectifs'), goalsHolder]));
-  formationFold.lastChild.appendChild(sportsSec);
-  formationFold.lastChild.prepend(sub('Formation'));   // D196 : chaque catégorie a son intitulé
+  formationFold.appendChild(el('div', { class: 'cs-card' }, [sub('Formation'), formationHolder, sportsSec]));   // D196 : chaque catégorie a son intitulé
   const refreshSports = () => {   // D194 : « Mes sports », seulement si le sport est activé
     sportsSec.replaceChildren();
     if (!prefsNow().sport) return;
@@ -69,8 +68,8 @@ export function renderOptions(root) {
     linkRow('data-open-timetable', 'books', 'Emploi du temps', 'Tes cours', () => import('./timetable-list.js').then(m => m.openTimetable(rerenderHere)))
   ]);
   const rhythmFold = fold('calendar', 'Mon rythme', null, { 'data-opt-rhythm': '1' });
-  rhythmFold.appendChild(el('div', { class: 'cs-card' }, [scheduleHolder, sub('Horaires'), hoursHolder]));
-  rhythmFold.lastChild.prepend(sub('Organisation'));
+  // Ordre de cause à effet : horaires (temps libre) → objectifs (part du temps libre) → rappels (calés sur la fin de travail et le coucher).
+  rhythmFold.appendChild(el('div', { class: 'cs-card' }, [sub('Organisation'), scheduleHolder, sub('Horaires'), hoursHolder, sub('Objectifs'), goalsHolder, sub('Rappels'), remindersHolder]));
   page.appendChild(rhythmFold);
   // Apparence : mode sombre (par défaut) ou clair, puis palette d'accent (E7 L3b, R11 : « Couleurs » n'est plus un dépliant à part). Rechargement pour tout recolorer d'un coup.
   page.appendChild(fold('sunrise', 'Apparence', () => {
@@ -88,8 +87,6 @@ export function renderOptions(root) {
     ];
   }));
   // Gamification, Prochaine échéance, Sport : un seul dépliant « Fonctionnalités » (E7 L3b, R11) ; mêmes interrupteurs, mêmes réglages.
-  const focusSw = {};   // interrupteurs des sous-réglages, resynchronisés quand on choisit un profil
-  const syncFocus = () => { for (const [k, b] of Object.entries(focusSw)) { const v = !!prefsNow().focus[k]; b.classList.toggle('on', v); b.setAttribute('aria-checked', String(v)); } };
   // Fenêtre d'information avec accord explicite (Google Play l'exige avant le service d'accessibilité). Renvoie true si accepté.
   const askConsent = (title, lines, yes) => new Promise((resolve) => {
     const done = (v) => { overlay.remove(); resolve(v); };
@@ -119,37 +116,53 @@ export function renderOptions(root) {
     if (ios) await nativePick();
     return true;
   };
-  // Android : exceptions au blocage, liste chargée à la première ouverture ; prise en compte au prochain lancement du chrono.
+  // Android : exceptions au blocage, dans un panneau avec recherche ; prises en compte au prochain lancement du chrono.
+  const norm = (t) => String(t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
   const focusApps = () => {
-    const list = el('div', { style: 'max-height: 260px; overflow-y: auto;' });
-    let loaded = false;
-    return el('details', { style: 'padding: 6px 0;', ontoggle: async (e) => {
-      if (!e.currentTarget.open || loaded) return;
-      loaded = true; list.textContent = 'Chargement…';
-      const apps = [...new Map((await nativeListApps()).map(a => [a.id, a])).values()].sort((a, b) => a.name.localeCompare(b.name, 'fr'));
-      list.textContent = '';
-      if (!apps.length) { loaded = false; list.textContent = 'Liste indisponible : referme puis rouvre.'; return; }
-      for (const app of apps) {
-        const box = el('input', { type: 'checkbox', onchange: async () => {
-          const set = new Set(prefsNow().focus.allowed || []);
-          if (box.checked) set.add(app.id); else set.delete(app.id);
-          await savePrefs({ focus: { ...prefsNow().focus, allowed: [...set] } });
-        } });
-        box.checked = (prefsNow().focus.allowed || []).includes(app.id);
-        list.appendChild(el('label', { class: 'flex', style: 'gap: 10px; align-items: center; padding: 8px 0;' }, [box, el('span', {}, app.name)]));
-      }
-    } }, [el('summary', {}, 'Apps autorisées pendant le Focus'), list]);
+    const count = el('small', { class: 'mute' }, '');
+    const upd = () => { const n = (prefsNow().focus.allowed || []).length; count.textContent = n ? `${n} choisie${n > 1 ? 's' : ''}` : 'Aucune choisie'; };
+    upd();
+    const open = () => openPanel('Apps autorisées', () => {
+      const search = el('input', { type: 'search', class: 'input ap-input', placeholder: 'Rechercher une app', autocomplete: 'off', enterkeyhint: 'search', 'aria-label': 'Rechercher une app' });
+      const list = el('div', { style: 'height:45vh; overflow-y:auto;' }, 'Chargement…');
+      let rows = [];
+      search.addEventListener('input', () => { const q = norm(search.value.trim()); rows.forEach(r => { r.node.style.display = r.key.includes(q) ? 'flex' : 'none'; }); });
+      search.addEventListener('keydown', (e) => { if (e.key === 'Enter') search.blur(); });
+      nativeListApps().then((found) => {
+        const allowed = new Set(prefsNow().focus.allowed || []);
+        const apps = [...new Map(found.map(a => [a.id, a])).values()].sort((a, b) => (allowed.has(b.id) - allowed.has(a.id)) || a.name.localeCompare(b.name, 'fr'));
+        list.textContent = apps.length ? '' : 'Liste indisponible : ferme puis rouvre.';
+        rows = apps.map((app) => {
+          const box = el('input', { type: 'checkbox', style: 'width:22px; height:22px; accent-color:var(--accent);', onchange: async () => {
+            const set = new Set(prefsNow().focus.allowed || []);
+            if (box.checked) set.add(app.id); else set.delete(app.id);
+            await savePrefs({ focus: { ...prefsNow().focus, allowed: [...set] } }); upd();
+          } });
+          box.checked = allowed.has(app.id);
+          const node = el('label', { class: 'flex between', style: 'gap:10px; align-items:center; padding:12px 2px; border-bottom:1px solid var(--border);' }, [el('span', {}, app.name), box]);
+          list.appendChild(node);
+          return { node, key: norm(app.name) };
+        });
+        search.dispatchEvent(new Event('input'));
+      });
+      return el('div', { class: 'ap-sheet-body' }, [search, list]);
+    });
+    return el('button', { type: 'button', class: 'opt-link-row', 'data-focus-apps': '1', onclick: open }, [
+      el('span', { html: iconHtml('target') }), el('span', { class: 'opt-link-t' }, [el('b', {}, 'Apps autorisées'), count]), el('span', { class: 'opt-link-go', html: iconHtml('chevr') })
+    ]);
   };
-  const focusProfiles = () => {
+  const focusProfiles = (onChange) => {
     const row = el('div', { class: 'flex', style: 'gap:8px; padding: 6px 0;', role: 'group', 'aria-label': 'Profil du Mode Focus' });
     const btns = {};
     for (const [id, p] of Object.entries(PROFILES)) {
+      if (p.strict && !nativeAvailable()) continue;
       btns[id] = el('button', { type: 'button', class: 'btn' + (prefsNow().focus.profile === id ? ' primary' : ''), style: 'flex:1', onclick: async () => {
         const strict = p.strict && (prefsNow().focus.strict || await enableStrict());
         const profile = id === 'strict' && nativeAvailable() && !strict ? 'custom' : id;   // permission refusée
         await savePrefs({ focus: { ...prefsNow().focus, awake: p.awake, remind: p.remind, strict, profile } });
         if (!strict) await nativeStop();
-        Object.entries(btns).forEach(([k, b]) => b.classList.toggle('primary', k === profile)); syncFocus();
+        Object.entries(btns).forEach(([k, b]) => b.classList.toggle('primary', k === profile));
+        onChange?.();   // « Apps autorisées » ne sert qu'au profil Strict : la liste apparaît ou disparaît
       } }, p.label);
       row.appendChild(btns[id]);
     }
@@ -161,16 +174,6 @@ export function renderOptions(root) {
       el('p', {}, 'iPhone : Réglages > Concentration > + > Travail.'),
       el('p', {}, 'Android : Réglages > Bien-être numérique > Mode Concentration.')
     ])
-  ]);
-  const focusSub = (k, title, disabled) => el('div', { class: 'flex between opt-sw-line', style: 'align-items:center; padding: 8px 0 8px 34px;' }, [
-    el('span', {}, title),
-    (focusSw[k] = el('button', { type: 'button', class: 'sw' + (prefsNow().focus[k] ? ' on' : ''), role: 'switch', 'aria-checked': String(!!prefsNow().focus[k]), 'aria-label': title, disabled: disabled ? 'true' : undefined, onclick: async (e) => {
-      const b = e.currentTarget;
-      if (k === 'strict' && !prefsNow().focus.strict && !(await enableStrict())) return;
-      await savePrefs({ focus: { ...prefsNow().focus, [k]: !prefsNow().focus[k], profile: 'custom' } });
-      if (k === 'strict' && !prefsNow().focus.strict) await nativeStop();   // désactivé : blocage levé tout de suite
-      b.classList.toggle('on', prefsNow().focus[k]); b.setAttribute('aria-checked', String(!!prefsNow().focus[k]));
-    } }, [el('span', { class: 'sw-knob' })]))
   ]);
   const swLine = (key, icon, title, after, isFocus) => {   // isFocus : interrupteur général du Mode Focus (prefs.focus.on)
     const on = isFocus ? prefsNow().focus?.on : prefsNow()[key];
@@ -187,34 +190,53 @@ export function renderOptions(root) {
       } }, [el('span', { class: 'sw-knob' })])
     ]);
   };
+  const chronoBlock = () => {
+    const box = el('div', {});
+    const draw = () => {
+      if (!prefsNow().timer) { box.replaceChildren(); return; }
+      const os = nativePlatform();
+      box.replaceChildren(swLine('focus', 'target', 'Mode Focus pendant le chrono', draw, true), ...(prefsNow().focus?.on ? [
+        focusProfiles(draw),
+        ...(!os ? [focusGuide()] : []),   // sans app native : le blocage des autres apps est seulement expliqué
+        ...(!prefsNow().focus?.strict ? [] : os === 'ios' ? [el('button', { type: 'button', class: 'btn', style: 'width:100%; margin: 6px 0;', onclick: async () => { await nativePick(); } }, 'Apps autorisées (coche DailyUp)')] : []),
+        ...(!prefsNow().focus?.strict ? [] : os === 'android' ? [focusApps()] : [])
+      ] : []));
+    };
+    draw();
+    return [swLine('timer', 'stopwatch', 'Chronomètre de travail', async () => {
+      if (!prefsNow().timer) { await stopTimer().catch(() => {}); await nativeStop(); await loadAll().catch(() => {}); }
+      draw();
+    }), box];
+  };
   page.appendChild(fold('sparkles', 'Fonctionnalités', () => [
     sub('Affichage'),
     swLine('gamify', 'sparkles', 'Gamification'),
     swLine('deadline', 'calendar', 'Prochaine échéance'),
     swLine('sport', 'run', 'Sport', () => recomputeCaracs().catch(() => {})),
-    swLine('timer', 'stopwatch', 'Chronomètre de travail', async () => { if (!prefsNow().timer) { await stopTimer().catch(() => {}); await loadAll().catch(() => {}); } }),
-    sub('Mode Focus'),
-    swLine('focus', 'target', 'Mode Focus pendant le chrono', null, true),
-    ...(prefsNow().focus?.on ? [focusProfiles(), ...(nativePlatform() === 'ios' ? [el('button', { type: 'button', class: 'btn', style: 'width:100%; margin: 6px 0;', onclick: async () => { await nativePick(); } }, 'Apps autorisées (coche DailyUp)')] : []), ...(nativePlatform() === 'android' ? [focusApps()] : [])] : []),
-    sub('Rappels'), remindersHolder
+    sub('Chrono et Mode Focus'),
+    ...chronoBlock()
   ]));
   page.appendChild(profileHolder);   // 5. Sauvegarde (et message après migration)
   loadPrefs().then(() => {   // section Horaires : fin de travail (fin du temps libre) et coucher, par jour
     const hours = (prefsNow().hours || DEFAULT_HOURS()).map(h => ({ ...h }));
+    let pending = null;   // enregistrement automatique, comme les interrupteurs (un seul recalcul après le dernier geste)
+    const flush = async () => {
+      if (!pending) return;
+      clearTimeout(pending); pending = null;
+      await savePrefs({ hours });
+      await recomputeCaracs().catch(() => {});
+      await loadAll().catch(() => {});
+    };
+    const saveHours = () => { clearTimeout(pending); pending = setTimeout(flush, 700); };
+    window.addEventListener('pagehide', flush, { once: true });
     hoursHolder.appendChild(el('div', { 'data-opt-hours': '1' }, [
-      hoursEditor(hours),
-      el('div', { class: 'cs-hint' }, 'La fin de travail fixe tes objectifs ; le coucher, le sommeil.'),
-      el('button', { class: 'btn primary', style: 'width:100%', onclick: async () => {
-        await savePrefs({ hours });
-        await recomputeCaracs().catch(() => {});
-        await loadAll().catch(() => {});
-        showToast({ type: 'xp', icon: 'check', title: 'Horaires enregistrés', text: 'Objectifs recalculés.' }, 3000);
-      } }, 'Enregistrer les horaires')
+      hoursEditor(hours, saveHours),
+      el('div', { class: 'cs-hint' }, 'La fin de travail fixe tes objectifs ; le coucher, le sommeil. Enregistré automatiquement.')
     ]));
   }).catch(() => {});
   renderCaracsSettings(goalsHolder, false, { embedded: true }).catch(() => {});   // section Objectifs
   try { renderMyFormation(formationHolder, { embedded: true }); } catch (e) { /* vue indisponible : le reste des Options reste utilisable */ }   // section Ma formation (E6.5b)
-  try { renderProfileSections(profileHolder, { remindersInto: remindersHolder }); } catch (e) { /* rappels / sauvegarde indisponibles */ }   // Rappels (dans Fonctionnalités) et dépliant Sauvegarde
+  try { renderProfileSections(profileHolder, { remindersInto: remindersHolder }); } catch (e) { /* rappels / sauvegarde indisponibles */ }   // Rappels (dans Mon rythme) et dépliant Sauvegarde
 
   // Tutoriel : carte toujours visible, juste sous les dépliants, avec son logo.
   if (IS_ADMIN) page.appendChild(el('button', { type: 'button', class: 'card mb-3 opt-pref opt-tuto', onclick: () => startOnboarding() }, [
