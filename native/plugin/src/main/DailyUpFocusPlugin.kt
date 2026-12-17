@@ -1,6 +1,7 @@
 package app.dailyup.focus
 import android.content.ComponentName
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.provider.Settings
 import androidx.activity.result.ActivityResult
 import com.getcapacitor.*
@@ -26,6 +27,24 @@ class DailyUpFocusPlugin : Plugin() {
         pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0).forEach {
             arr.put(JSObject().put("id", it.activityInfo.packageName).put("name", it.loadLabel(pm).toString())) }
         call.resolve(JSObject().put("apps", arr))
+    }
+    // Icône du lanceur selon la palette : appliquée quand l'app passe en arrière-plan (certains lanceurs la ferment sinon).
+    private var icon: String? = null
+    @PluginMethod fun setIcon(call: PluginCall) { icon = call.getString("palette"); call.resolve() }
+    override fun handleOnStop() {
+        super.handleOnStop()
+        val wanted = icon ?: return
+        val pm = context.packageManager
+        val all = listOf("cuivre", "ocean", "foret", "amethyste", "rose", "lagon")
+        if (wanted !in all) return
+        fun set(p: String, state: Int) {
+            val c = ComponentName(context.packageName, "${context.packageName}.Icon_$p")
+            if (pm.getComponentEnabledSetting(c) != state) pm.setComponentEnabledSetting(c, state, PackageManager.DONT_KILL_APP)
+        }
+        try {
+            set(wanted, PackageManager.COMPONENT_ENABLED_STATE_ENABLED)   // d'abord activer : il reste toujours une icône
+            all.filter { it != wanted }.forEach { set(it, PackageManager.COMPONENT_ENABLED_STATE_DISABLED) }
+        } catch (e: IllegalArgumentException) { /* APK sans alias */ }
     }
     @PluginMethod fun start(call: PluginCall) {
         if (!serviceOn()) { call.reject("permission"); return }
