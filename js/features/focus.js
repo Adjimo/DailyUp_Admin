@@ -112,3 +112,6 @@ export function initFocus(onReturn) {
   })().catch(() => {});   // session reprise après fermeture de l'app
 }
 export const awayText = (sec) => sec < 90 ? `${sec} s` : `${Math.round(sec / 60)} min`;
+
+// Icône du lanceur Android assortie à la palette (sans effet ailleurs).
+export function nativeIcon(palette) { try { if (window.Capacitor?.getPlatform?.() === 'android') plugin()?.setIcon?.({ palette })?.catch?.(() => {}); } catch { /* pont absent */ } }

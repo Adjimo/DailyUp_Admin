@@ -4,6 +4,7 @@
 import { dbGet, dbPut } from '../core/db.js';
 import { hasPrograms, defaultWho, programNow, programs } from '../core/timetable.js';   // E5.3 : programmes de colles lus dans meta.timetable
 import { refreshSingleEpoch } from './model.js';
+import { nativeIcon } from './focus.js';
 
 const KEY = 'userPrefs';
 // hours : null = horaires d'origine ; sinon 7 jours (lundi → dimanche) { bed, end } en minutes depuis minuit (bed peut dépasser 1440).
@@ -77,6 +78,7 @@ export function applyPrefsToShell() {
   document.querySelectorAll('.tab[data-route="sport"]').forEach(t => { t.hidden = !sportOn(); });
   applyTheme();
   if (window.DUPalette && window.DUPalette.current() !== prefsNow().palette) { window.DUPalette.apply(prefsNow().palette); location.reload(); return; }   // palette des préférences ≠ celle affichée : on recolore tout
+  nativeIcon(prefsNow().palette);
   applyPlanColors();
 }
 
