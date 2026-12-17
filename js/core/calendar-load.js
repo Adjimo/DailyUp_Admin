@@ -30,10 +30,10 @@ export async function hasHistory() {
   }
   return false;
 }
-export async function applyCalendarPreset(id, opts) {
+export async function applyCalendarPreset(id, opts, { force = false } = {}) {
   const b = buildCalendarFromPreset(id, opts);
   if (!b.ok) return { ok: false, reason: 'invalid', problems: b.problems };
-  if (await hasHistory()) return { ok: false, reason: 'history', problems: [] };
+  if (!force && await hasHistory()) return { ok: false, reason: 'history', problems: [] };
   try { await dbPut('meta', { key: 'calendar', value: b.calendar }); } catch { return { ok: false, reason: 'write', problems: [] }; }
   const r = setCalendar(b.calendar);
   return r.ok ? { ok: true, calendar: b.calendar } : { ok: false, reason: 'invalid', problems: r.problems };
