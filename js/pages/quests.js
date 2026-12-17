@@ -303,7 +303,7 @@ export async function renderDayDashboard(root, todo) {
         const btn = row.btn = el('button', { type: 'button', class: 'sub-timer' });
         row.paint = () => {
           const on = timerState.running?.subject === key;
-          btn.classList.toggle('on', on); sub.classList.toggle('timing', on); sub.classList.toggle('focusing', on && focusOn());
+          btn.classList.toggle('on', on); sub.classList.toggle('timing', on);
           btn.setAttribute('aria-label', `${on ? 'Arrêter' : 'Lancer'} le chronomètre ${meta.label}`);
           btn.innerHTML = `<span class="st-t">${on ? clockText(timerSeconds(timerState.running)) : (row.minutes ? formatMinutes(row.minutes) : '0')}</span>${on ? ICON_STOP : ICON_PLAY}`;
         };

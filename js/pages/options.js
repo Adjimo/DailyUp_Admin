@@ -65,8 +65,8 @@ export function renderOptions(root) {
     el('span', { html: iconHtml(icon) }), el('span', { class: 'opt-link-t' }, [el('b', {}, title), el('small', { class: 'mute' }, hint)]), el('span', { class: 'opt-link-go', html: iconHtml('chevr') })
   ]);
   const scheduleHolder = el('div', {}, [
-    linkRow('data-open-calendar', 'calendar', 'Calendrier', 'Région et zone de vacances', () => import('./calendar-choice.js').then(m => m.openCalendarChoice(rerenderHere))),
-    linkRow('data-open-timetable', 'books', 'Emploi du temps', 'Cours récurrents et versions à venir', () => import('./timetable-list.js').then(m => m.openTimetable(rerenderHere)))
+    linkRow('data-open-calendar', 'calendar', 'Calendrier', 'Région et vacances', () => import('./calendar-choice.js').then(m => m.openCalendarChoice(rerenderHere))),
+    linkRow('data-open-timetable', 'books', 'Emploi du temps', 'Tes cours', () => import('./timetable-list.js').then(m => m.openTimetable(rerenderHere)))
   ]);
   const rhythmFold = fold('calendar', 'Mon rythme', null, { 'data-opt-rhythm': '1' });
   rhythmFold.appendChild(el('div', { class: 'cs-card' }, [scheduleHolder, sub('Horaires'), hoursHolder]));
@@ -84,7 +84,7 @@ export function renderOptions(root) {
         type: 'button', role: 'radio', class: 'pal-opt' + (p.id === pal ? ' on' : ''), 'aria-checked': String(p.id === pal), 'aria-label': p.label,
         onclick: async () => { if (p.id === pal) return; await savePrefs({ palette: p.id, planColors: {}, planColorsPal: null }); location.reload(); }
       }, [el('span', { class: 'pal-dot', style: `--pc:${p.accent}` }), el('span', { class: 'pal-name' }, p.label)]))),
-      el('div', { class: 'cs-hint' }, 'Icône de l’écran d’accueil : sur iPhone, supprime puis réajoute l’app pour qu’elle change.')
+      el('div', { class: 'cs-hint' }, 'iPhone : réinstalle l’app pour changer son icône.')
     ];
   }));
   // Gamification, Prochaine échéance, Sport : un seul dépliant « Fonctionnalités » (E7 L3b, R11) ; mêmes interrupteurs, mêmes réglages.
@@ -107,14 +107,11 @@ export function renderOptions(root) {
   const enableStrict = async () => {
     if (!nativeAvailable()) return false;
     const ios = nativePlatform() === 'ios';
-    const agreed = ios
-      ? await askConsent('Avant d’activer le blocage', ['Dans la liste qui va s’ouvrir, coche DailyUp parmi les apps autorisées, sinon tu ne pourras plus arrêter le chrono.'], 'J’ai compris, continuer')
-      : await askConsent('Service d’accessibilité', [
-        'Pour bloquer les autres apps, DailyUp utilise le service d’accessibilité d’Android (API AccessibilityService).',
-        'Il lit seulement le nom de l’application qui passe au premier plan, pendant que ton chrono tourne, pour afficher l’écran de rappel. Il ne lit ni le contenu de l’écran ni ce que tu tapes.',
-        'Ce nom est comparé à ta liste d’apps autorisées, sur ton téléphone : rien n’est envoyé ni partagé. Tu peux désactiver le service à tout moment dans les réglages.'
-      ], 'J’accepte et j’ouvre les réglages');
+    const agreed = !!localStorage.getItem('dailyup-focus-consent') || (ios
+      ? await askConsent('Avant d’activer le blocage', ['Coche DailyUp dans la liste, sinon tu ne pourras plus arrêter le chrono.'], 'J’ai compris, continuer')
+      : await askConsent('Autoriser le blocage', ['DailyUp utilise l’accessibilité d’Android pour lire le nom de l’app ouverte pendant ton chrono, et rien d’autre. Rien n’est envoyé.'], 'Accepter'));
     if (!agreed) return false;
+    localStorage.setItem('dailyup-focus-consent', '1');
     if (!(await nativeRequest())) {
       showToast({ type: 'xp', icon: 'target', title: 'Blocage non activé', text: ios ? 'Permission non accordée : tu peux réessayer quand tu veux.' : 'Active « DailyUp Focus » dans les réglages d’accessibilité, puis réessaie.' }, 5000);
       return false;
@@ -161,8 +158,8 @@ export function renderOptions(root) {
   const focusGuide = () => el('details', { class: 'cs-hint', style: 'padding: 6px 0;' }, [
     el('summary', {}, 'Bloquer les autres apps sans app native'),
     el('div', {}, [
-      el('p', {}, 'iPhone : Réglages > Concentration > + > Travail. Choisis les apps et personnes autorisées, puis Réglages > Concentration > Travail > Planifier (ou ajoute une automatisation Raccourcis « quand j’ouvre DailyUp »).'),
-      el('p', {}, 'Android : Réglages > Bien-être numérique > Modes (Mode Concentration) : sélectionne les apps à mettre en pause puis active le mode quand tu lances le chrono.')
+      el('p', {}, 'iPhone : Réglages > Concentration > + > Travail.'),
+      el('p', {}, 'Android : Réglages > Bien-être numérique > Mode Concentration.')
     ])
   ]);
   const focusSub = (k, title, disabled) => el('div', { class: 'flex between opt-sw-line', style: 'align-items:center; padding: 8px 0 8px 34px;' }, [
@@ -198,8 +195,7 @@ export function renderOptions(root) {
     swLine('timer', 'stopwatch', 'Chronomètre de travail', async () => { if (!prefsNow().timer) { await stopTimer().catch(() => {}); await loadAll().catch(() => {}); } }),
     sub('Mode Focus'),
     swLine('focus', 'target', 'Mode Focus pendant le chrono', null, true),
-    el('div', { class: 'cs-hint' }, 'Pendant le chrono : écran gardé allumé, sorties de l’app comptées, message au retour et bilan. Une application web ne peut pas bloquer les autres apps : pour les bloquer, utilise un mode Concentration du téléphone (Réglages > Concentration sur iPhone, Ne pas déranger sur Android).'),
-    ...(prefsNow().focus?.on ? [focusProfiles(), focusSub('awake', 'Garder l’écran allumé'), focusSub('remind', 'Message à chaque retour'), focusSub('strict', 'Bloquer les autres apps (app native)', !nativeAvailable()), ...(nativePlatform() === 'ios' ? [el('button', { type: 'button', class: 'btn', style: 'width:100%; margin: 6px 0;', onclick: async () => { await nativePick(); } }, 'Choisir les apps autorisées (coche DailyUp)')] : []), ...(nativePlatform() === 'android' ? [focusApps()] : []), focusGuide()] : []),
+    ...(prefsNow().focus?.on ? [focusProfiles(), ...(nativePlatform() === 'ios' ? [el('button', { type: 'button', class: 'btn', style: 'width:100%; margin: 6px 0;', onclick: async () => { await nativePick(); } }, 'Apps autorisées (coche DailyUp)')] : []), ...(nativePlatform() === 'android' ? [focusApps()] : [])] : []),
     sub('Rappels'), remindersHolder
   ]));
   page.appendChild(profileHolder);   // 5. Sauvegarde (et message après migration)
@@ -207,7 +203,7 @@ export function renderOptions(root) {
     const hours = (prefsNow().hours || DEFAULT_HOURS()).map(h => ({ ...h }));
     hoursHolder.appendChild(el('div', { 'data-opt-hours': '1' }, [
       hoursEditor(hours),
-      el('div', { class: 'cs-hint' }, 'La fin de travail délimite ton temps libre (donc tes objectifs) ; le coucher sert à la quête sommeil et à son rappel.'),
+      el('div', { class: 'cs-hint' }, 'La fin de travail fixe tes objectifs ; le coucher, le sommeil.'),
       el('button', { class: 'btn primary', style: 'width:100%', onclick: async () => {
         await savePrefs({ hours });
         await recomputeCaracs().catch(() => {});
@@ -224,7 +220,7 @@ export function renderOptions(root) {
   if (IS_ADMIN) page.appendChild(el('button', { type: 'button', class: 'card mb-3 opt-pref opt-tuto', onclick: () => startOnboarding() }, [
     el('div', { class: 'opt-pref-t' }, [
       el('span', { class: 'opt-pico', html: iconHtml('sparkles') }),
-      el('div', {}, [el('b', {}, 'Relancer le tutoriel'), el('small', { class: 'mute', style: 'display:block' }, 'Revoir les pages d\u2019accueil, sans perdre tes données')])
+      el('div', {}, [el('b', {}, 'Relancer le tutoriel'), el('small', { class: 'mute', style: 'display:block' }, 'Sans perdre tes données')])
     ]),
     el('span', { class: 'opt-tuto-go', html: iconHtml('chevr') })
   ]));

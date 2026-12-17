@@ -18,7 +18,7 @@ export async function renderMySports(holder) {
   const rows = list.map((id) => el('div', { class: 'flex between', 'data-sport-row': id, style: 'align-items:center; padding:6px 0;' }, [
     el('span', {}, label(id)),
     el('button', { type: 'button', class: 'btn ghost sm danger', 'data-sport-remove': id, 'aria-label': `Retirer ${label(id)}`, disabled: list.length <= 1 ? 'disabled' : undefined, onclick: async () => {
-      if (await askConfirm({ title: `Retirer ${label(id)} ?`, text: 'Ce sport disparaît de Sport et de Stats. Tes séances sont gardées et reviennent si tu le rajoutes.', confirmLabel: 'Retirer', danger: true })) await apply(id, false);
+      if (await askConfirm({ title: `Retirer ${label(id)} ?`, text: 'Tes séances sont gardées.', confirmLabel: 'Retirer', danger: true })) await apply(id, false);
     } }, 'Retirer')
   ]));
   const full = catalog.maxSports != null && list.length >= catalog.maxSports;
