@@ -2484,3 +2484,14 @@ input[type=range] { pointer-events: none; }
 .gpx-preview-overlay:has(> .focus-modal) { display: flex; align-items: center; justify-content: center; padding: 24px; }
 .gpx-preview-modal.focus-modal { width: 100%; max-width: 340px; height: auto; margin: auto; text-align: center; }
 #rem-auto, #rem-perm { width: auto; font-size: 12px; padding: 6px 12px; }
+
+/* v5.5.7 : fenêtre d'accord (blocage, accessibilité) : marge interne, texte lisible jusqu'aux bords arrondis */
+.gpx-preview-modal.focus-modal {
+  display: flex; flex-direction: column; gap: 12px;
+  padding: 28px 24px 22px; box-sizing: border-box;
+  max-height: calc(100vh - 48px); overflow-y: auto;
+}
+.gpx-preview-modal.focus-modal h3 { margin: 0; padding: 0 4px; overflow-wrap: anywhere; }
+.gpx-preview-modal.focus-modal p { margin: 0; padding: 0 4px; line-height: 1.5; overflow-wrap: anywhere; }
+.gpx-preview-modal.focus-modal .btn { box-sizing: border-box; }
+/* v5.5.7 : doublons ci-dessus (.opt-sub, .opt-sub-sec) : la dernière règle l'emporte, volontairement laissée telle quelle */
