@@ -111,7 +111,10 @@ export async function init() {
   document.getElementById('tabbar').classList.remove('hidden');
 
   document.querySelectorAll('.tab').forEach(t => {
-    t.addEventListener('click', () => navigate(t.dataset.route));
+    t.addEventListener('click', () => {
+      if (t.dataset.route === State.currentRoute) { window.scrollTo({ top: 0, behavior: 'smooth' }); return; }   // déjà sur cet onglet : on remonte, sans redessiner la page (évite le clignotement)
+      navigate(t.dataset.route);
+    });
   });
 
   initSwipeNav();
