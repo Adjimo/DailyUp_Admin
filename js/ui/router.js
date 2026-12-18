@@ -77,7 +77,7 @@ export function navigate(route) {
 const PAGES = { home: renderHome, planning: renderPlanning, today: renderToday, todo: renderTodoSettings, sport: renderSport, stats: renderStats, options: renderOptions };
 // Pages dont le contenu se remplit après coup (lectures de données) : on les construit hors écran,
 // puis on les pose d'un seul bloc, pour qu'aucune carte n'apparaisse ni ne se déforme en cours de route.
-const STAGED = new Set(['home', 'todo', 'today', 'planning']);
+const STAGED = new Set(['home', 'todo', 'today', 'planning', 'sport']);
 let renderToken = 0;
 
 async function buildStage(route) {
