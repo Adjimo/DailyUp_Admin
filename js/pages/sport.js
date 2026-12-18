@@ -41,7 +41,7 @@ export async function prefetchSport() {
   try { State._sportCatalog = await getSportCatalog(); } catch (e) { State._sportCatalog = null; }   // E4.3 : libellés des séances (absent = repli sur l'id du sport)
 }
 
-export function renderSport(root) {
+export async function renderSport(root) {
   const hidden = State._hiddenSports || new Set();   // D194 : sports retirés (séances gardées, non affichées)
   const shown = State.activities.filter(a => !hidden.has(a.sport || 'course'));
   const page = el('div', { class: 'page' });
@@ -70,7 +70,7 @@ export function renderSport(root) {
   // E4.4 / D188 : UN seul bloc « Séances par semaine » (nombre de séances par sport + motif d'une semaine sans séance).
   const planBox = el('div', { class: 'card mb-3 sp-plan' });
   page.appendChild(planBox);
-  buildPlanCard(planBox).catch(err => { console.error('Plan failed', err); planBox.remove(); });
+  const planDone = buildPlanCard(planBox).catch(err => { console.error('Plan failed', err); planBox.remove(); });   // attendu en fin de fonction : la page est posée d'un bloc (routeur)
   if (shown.length === 0) {
     const empty = el('div', { class: 'card center', style: 'padding:40px; text-align:center;', html: `
       <div class="text-2xl mb-2">${iconHtml('peak')}</div>
@@ -200,9 +200,10 @@ export function renderSport(root) {
   }
 
   root.appendChild(page);
+  await planDone;   // le bloc « Séances par semaine » est prêt avant l'affichage : plus de clignotement
 
   // Render map (seulement si le dépliant du sport de la séance choisie est ouvert ; sinon à son ouverture)
-  if (sel && State._histOpen?.[`s:${selSport}`]) setTimeout(() => renderMap(sel), 50);
+  if (sel && State._histOpen?.[`s:${selSport}`]) setTimeout(() => renderMap(sel), 150);
 }
 
 // Style JSON MapLibre 100% custom Orion, en deux palettes (sombre / clair) alignées sur le thème de l'app.
