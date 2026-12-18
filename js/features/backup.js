@@ -75,14 +75,19 @@ function showCopyFallback(name, text, reason) {
 
 async function saveTextFile(name, text) {
   let why = '';
+  const OWN = nativePlugin('DailyUpFocus');   // notre propre plugin natif (déjà utilisé par le mode Focus) : écrit le fichier et ouvre le partage
+  if (OWN) {
+    try { await OWN.shareFile({ name, text }); return true; }
+    catch (e) { if (isCancel(e)) return true; why = 'partage : ' + String(e?.message || e); console.warn('export DailyUpFocus', e); }
+  }
   const FS = nativePlugin('Filesystem'), SH = nativePlugin('Share');
   if (FS && SH) {
     try {
       const w = await FS.writeFile({ path: name, data: text, directory: 'CACHE', encoding: 'utf8' });
       await SH.share({ title: name, dialogTitle: 'Enregistrer la sauvegarde', files: [w.uri] });
       return true;
-    } catch (e) { if (isCancel(e)) return true; why = String(e?.message || e); console.warn('export natif', e); }
-  } else if (window.Capacitor?.isNativePlatform?.()) why = 'modules Filesystem/Share absents : reconstruis l’APK';
+    } catch (e) { if (isCancel(e)) return true; why = (why ? why + ' ; ' : '') + String(e?.message || e); console.warn('export natif', e); }
+  } else if (window.Capacitor?.isNativePlatform?.() && !why) why = 'plugin d’export absent : reconstruis l’APK';
   try {   // partage de fichier du navigateur, quand il existe
     const f = new File([text], name, { type: 'application/json' });
     if (navigator.canShare?.({ files: [f] })) { await navigator.share({ files: [f], title: name }); return true; }
