@@ -42,18 +42,42 @@ export async function buildSnapshot() {
   };
 }
 
+// Enregistre un fichier texte. Dans l'app Android (APK) le téléchargement par lien ne marche pas : on écrit le fichier puis on ouvre le menu
+// de partage du téléphone (Enregistrer dans Drive / Fichiers, envoyer…). Sur le web : téléchargement classique.
+function nativePlugin(name) {
+  try { const c = window.Capacitor; if (!c?.isNativePlatform?.()) return null; return c.Plugins?.[name] || (c.isPluginAvailable?.(name) && c.registerPlugin?.(name)) || null; } catch { return null; }
+}
+async function saveTextFile(name, text) {
+  const FS = nativePlugin('Filesystem'), SH = nativePlugin('Share');
+  if (FS && SH) {
+    try {
+      const w = await FS.writeFile({ path: name, data: text, directory: 'CACHE', encoding: 'utf8' });
+      await SH.share({ title: name, dialogTitle: 'Enregistrer la sauvegarde', url: w.uri });
+      return true;
+    } catch (e) {
+      if (/cancel|dismiss|abort/i.test(String(e?.message || e))) return true;   // menu fermé par la personne : pas une erreur
+      console.warn('export natif', e);
+    }
+  }
+  try {   // partage de fichier du navigateur, quand il existe
+    const f = new File([text], name, { type: 'application/json' });
+    if (navigator.canShare?.({ files: [f] })) { await navigator.share({ files: [f], title: name }); return true; }
+  } catch (e) { if (e?.name === 'AbortError') return true; }
+  try {   // téléchargement classique (navigateur)
+    const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+    const a = document.createElement('a');
+    a.href = url; a.download = name;
+    document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    return true;
+  } catch (e) { console.warn('export web', e); return false; }
+}
+
 export async function exportData() {
   const data = await buildSnapshot();
-  await markExport();
-  const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = `dailyup-backup-${todayKey()}.json`;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  const ok = await saveTextFile(`dailyup-backup-${todayKey()}.json`, JSON.stringify(data, null, 2));
+  if (ok) await markExport();   // « dernière sauvegarde » seulement si le fichier est bien parti
+  else showToast({ type: 'xp', title: 'Export impossible', text: 'Le fichier n’a pas pu être enregistré. Réessaie.' }, 4000);
 }
 
 // Sauvegarde auto au premier lancement de la journée. Stockée en IndexedDB
@@ -86,16 +110,7 @@ export async function maybeAutoBackup() {
 export async function downloadAutoBackup(date) {
   const b = await dbGet('backups', date);
   if (!b) return false;
-  const blob = new Blob([b.json], { type: 'application/json' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = `dailyup-backup-${date}.json`;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-  return true;
+  return saveTextFile(`dailyup-backup-${date}.json`, b.json);
 }
 
 export async function onImportFile(e) {
