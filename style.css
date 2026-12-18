@@ -2530,3 +2530,31 @@ input[type=range] { pointer-events: none; }
 .rem-on::before { content: ''; position: absolute; top: 2px; left: 2px; width: 20px; height: 20px; border-radius: 50%; background: var(--text-mute); transition: transform .2s, background .2s; }
 .rem-on:checked { background: var(--accent); border-color: var(--accent); }
 .rem-on:checked::before { transform: translateX(18px); background: var(--bg-0); }
+
+/* v5.5.14 : l'interrupteur des notifications n'affiche plus la coche globale des cases */
+input[type="checkbox"].rem-on, input[type="checkbox"].rem-on:checked { width: 44px; height: 26px; border-radius: 999px; border-width: 1px; background-image: none; }
+input[type="checkbox"].rem-on { background-color: var(--bg-0); border-color: var(--border-strong); }
+input[type="checkbox"].rem-on:checked { background-color: var(--accent); border-color: var(--accent); }
+
+/* ── v5.5.15 : « Séances par semaine » plus coloré (tuiles d'icône, cartes à liseré, compteur, barre) ── */
+.sp-plan { border-top: 3px solid var(--accent); }
+.sp-plan-head { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+.sp-plan-ico { width: 34px; height: 34px; border-radius: 11px; display: grid; place-items: center; background: var(--accent); color: var(--on-accent); flex: none; }
+.sp-plan-ico svg { width: 19px; height: 19px; color: currentColor; }
+.sp-plan-title { font-weight: 700; font-size: 1.02rem; flex: 1; }
+.sp-plan-chip { font-size: .78rem; font-weight: 700; padding: 4px 10px; border-radius: 999px; background: color-mix(in srgb, var(--accent) 22%, transparent); color: var(--gold); }
+.sp-ico { width: 32px; height: 32px; border-radius: 10px; display: inline-grid; place-items: center; flex: none; background: var(--sp); color: #fff; box-shadow: 0 2px 8px color-mix(in srgb, var(--sp) 40%, transparent); }
+.sp-ico svg { width: 18px; height: 18px; color: currentColor; stroke: currentColor; }
+.sp-name:has(.sp-ico)::before { display: none; }
+.sp-row, .sp-week { border-left: 4px solid var(--sp); background: linear-gradient(90deg, color-mix(in srgb, var(--sp) 20%, transparent), color-mix(in srgb, var(--sp) 6%, transparent)); border-radius: 12px; }
+.sp-row { padding: 10px 12px; margin: 8px 0; }
+.sp-row .cnt-btn { width: 36px; height: 36px; border-radius: 12px; border-color: color-mix(in srgb, var(--sp) 55%, transparent); }
+.sp-row .cnt-btn.plus { background: var(--sp); border-color: var(--sp); color: #fff; }
+.sp-row .cnt-val { min-width: 26px; text-align: center; font-size: 1.25rem; font-weight: 800; color: var(--sp); }
+.sp-week { padding: 12px; margin: 8px 0; }
+.sp-head { display: flex; align-items: center; gap: 10px; }
+.sp-title { flex: 1; font-weight: 600; }
+.sp-frac { font-size: .95rem; color: var(--text-dim); }
+.sp-frac b { font-size: 1.35rem; font-weight: 800; color: var(--sp); }
+.sp-bar { height: 10px; margin-top: 10px; }
+.sp-bar i { background: linear-gradient(90deg, color-mix(in srgb, var(--sp) 70%, #fff), var(--sp)); }
