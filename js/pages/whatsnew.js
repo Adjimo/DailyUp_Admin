@@ -7,7 +7,7 @@
 import { APP_VERSION } from '../core/state.js';
 import { dbGet, dbPut } from '../core/db.js';
 import { prefsNow } from '../features/prefs.js';
-import { escapeHtml, el } from '../ui/helpers.js';
+import { escapeHtml, el, lockPageScroll, unlockPageScroll } from '../ui/helpers.js';
 import { iconHtml } from '../ui/icons.js';
 
 export const RELEASE_NOTES = {
@@ -47,10 +47,10 @@ export function showWhatsNew(notes = RELEASE_NOTES) {
     document.body.appendChild(overlay);
     // Fenêtre verrouillée : on ne la ferme que par OK ou ✕ (pas de toucher à côté), et le geste « tirer pour rafraîchir »
     // est bloqué (page figée dessous, défilement interne seulement s'il y a de quoi défiler).
-    document.documentElement.classList.add('scroll-lock'); document.body.classList.add('scroll-lock');
+    lockPageScroll();
     const lock = (e) => { const sc = e.target.closest?.('.wn-scroll'); if (!sc || sc.scrollHeight <= sc.clientHeight + 1) e.preventDefault(); };
     overlay.addEventListener('touchmove', lock, { passive: false });
-    const close = () => { overlay.remove(); document.documentElement.classList.remove('scroll-lock'); document.body.classList.remove('scroll-lock'); resolve(); };
+    const close = () => { overlay.remove(); unlockPageScroll(); resolve(); };
     modal.querySelector('.gpx-preview-close').addEventListener('click', close);
     modal.querySelector('.wn-ok').addEventListener('click', close);
   });

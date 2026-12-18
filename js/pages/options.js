@@ -34,7 +34,6 @@ export function renderOptions(root) {
     el('button', { class: 'btn ghost sm', onclick: () => navigate('home') }, '← Accueil'),
     el('h1', { class: 'opt-title', html: iconHtml('gear') + ' Options' })
   ]));
-  const keepScroll = async (go) => { const v = document.getElementById('view'), y = [window.scrollY, v?.scrollTop || 0]; await go(); window.scrollTo(0, y[0]); if (v) v.scrollTop = y[1]; };
   // Dépliant standard : bande + contenu rempli une fois les préférences chargées
   const fold = (icon, title, fill, attrs = {}) => {
     const d = el('details', { class: 'card mb-3 cs-fold opt-fold', ...attrs }, [el('summary', { class: 'cs-fold-head', html: iconHtml(icon) + '<span>' + title + '</span>' })]);
@@ -59,7 +58,7 @@ export function renderOptions(root) {
   loadPrefs().then(refreshSports).catch(err => console.error('Mes sports', err));
   page.appendChild(formationFold);
   // 2. Mon rythme : calendrier, emploi du temps, horaires (E7 L3 : calendrier et emploi du temps s'ouvrent d'ici).
-  const rerenderHere = () => keepScroll(() => navigate('options'));
+  const rerenderHere = () => navigate('options');   // le routeur garde la position de défilement quand la même page est redessinée
   const linkRow = (attr, icon, title, hint, open) => el('button', { type: 'button', class: 'opt-link-row', [attr]: '1', 'aria-label': `${title} : ${hint}`, onclick: open }, [
     el('span', { html: iconHtml(icon) }), el('span', { class: 'opt-link-t' }, [el('b', {}, title), el('small', { class: 'mute' }, hint)]), el('span', { class: 'opt-link-go', html: iconHtml('chevr') })
   ]);
@@ -74,16 +73,15 @@ export function renderOptions(root) {
   // Apparence : mode sombre (par défaut) ou clair, puis palette d'accent (E7 L3b, R11 : « Couleurs » n'est plus un dépliant à part). Rechargement pour tout recolorer d'un coup.
   page.appendChild(fold('sunrise', 'Apparence', () => {
     const cur = prefsNow().theme, pal = prefsNow().palette;
-    const seg = (val, label) => el('button', { type: 'button', class: 'pl-seg' + (cur === val ? ' active' : ''), 'aria-pressed': String(cur === val), onclick: async (e) => { const me = e.currentTarget, row = me.parentNode; await savePrefs({ theme: val }); row.querySelectorAll('.pl-seg').forEach(b => { const on = b === me; b.classList.toggle('active', on); b.setAttribute('aria-pressed', String(on)); }); } }, label);   // D201 : thème appliqué sur place
+    const seg = (val, label) => el('button', { type: 'button', class: 'btn' + (cur === val ? ' primary' : ''), 'aria-pressed': String(cur === val), onclick: async (e) => { const me = e.currentTarget, row = me.parentNode; await savePrefs({ theme: val }); row.querySelectorAll('.btn').forEach(b => { const on = b === me; b.classList.toggle('primary', on); b.setAttribute('aria-pressed', String(on)); }); } }, label);   // D201 : thème appliqué sur place
     return [
       el('div', { class: 'opt-sub' }, 'Thème'),
-      el('div', { class: 'pl-scope opt-theme' }, [seg('dark', 'Sombre'), seg('light', 'Clair')]),
+      el('div', { class: 'opt-seg opt-theme' }, [seg('dark', 'Sombre'), seg('light', 'Clair')]),
       el('div', { class: 'opt-sub' }, 'Couleur'),
       el('div', { class: 'pal-grid', role: 'radiogroup', 'aria-label': 'Palette de couleurs' }, (window.DUPalette?.list || []).map(p => el('button', {
         type: 'button', role: 'radio', class: 'pal-opt' + (p.id === pal ? ' on' : ''), 'aria-checked': String(p.id === pal), 'aria-label': p.label,
         onclick: async () => { if (p.id === pal) return; await savePrefs({ palette: p.id, planColors: {}, planColorsPal: null }); location.reload(); }
       }, [el('span', { class: 'pal-dot', style: `--pc:${p.accent}` }), el('span', { class: 'pal-name' }, p.label)]))),
-      el('div', { class: 'cs-hint' }, 'iPhone : réinstalle l’app pour changer son icône.')
     ];
   }));
   // Gamification, Prochaine échéance, Sport : un seul dépliant « Fonctionnalités » (E7 L3b, R11) ; mêmes interrupteurs, mêmes réglages.
@@ -106,7 +104,7 @@ export function renderOptions(root) {
     const ios = nativePlatform() === 'ios';
     const agreed = !!localStorage.getItem('dailyup-focus-consent') || (ios
       ? await askConsent('Avant d’activer le blocage', ['Coche DailyUp dans la liste, sinon tu ne pourras plus arrêter le chrono.'], 'J’ai compris, continuer')
-      : await askConsent('Autoriser le blocage', ['DailyUp utilise l’accessibilité d’Android pour lire le nom de l’app ouverte pendant ton chrono, et rien d’autre. Rien n’est envoyé.'], 'Accepter'));
+      : await askConsent('Autoriser le blocage', ['DailyUp utilise le service d’accessibilité pour lire le nom de l’app ouverte pendant ton chrono, et rien d’autre. Rien n’est envoyé.'], 'Accepter'));
     if (!agreed) return false;
     localStorage.setItem('dailyup-focus-consent', '1');
     if (!(await nativeRequest())) {
@@ -157,7 +155,7 @@ export function renderOptions(root) {
     for (const [id, p] of Object.entries(PROFILES)) {
       if (p.strict && !nativeAvailable()) continue;
       btns[id] = el('button', { type: 'button', class: 'btn' + (prefsNow().focus.profile === id ? ' primary' : ''), style: 'flex:1', onclick: async () => {
-        const strict = p.strict && (prefsNow().focus.strict || await enableStrict());
+        const strict = p.strict && ((prefsNow().focus.strict && !!localStorage.getItem('dailyup-focus-consent')) || await enableStrict());
         const profile = id === 'strict' && nativeAvailable() && !strict ? 'custom' : id;   // permission refusée
         await savePrefs({ focus: { ...prefsNow().focus, awake: p.awake, remind: p.remind, strict, profile } });
         if (!strict) await nativeStop();
@@ -168,20 +166,14 @@ export function renderOptions(root) {
     }
     return row;
   };
-  const focusGuide = () => el('details', { class: 'cs-hint', style: 'padding: 6px 0;' }, [
-    el('summary', {}, 'Bloquer les autres apps sans app native'),
-    el('div', {}, [
-      el('p', {}, 'iPhone : Réglages > Concentration > + > Travail.'),
-      el('p', {}, 'Android : Réglages > Bien-être numérique > Mode Concentration.')
-    ])
-  ]);
   const swLine = (key, icon, title, after, isFocus) => {   // isFocus : interrupteur général du Mode Focus (prefs.focus.on)
     const on = isFocus ? prefsNow().focus?.on : prefsNow()[key];
     return el('div', { class: 'flex between opt-sw-line', style: 'align-items:center; padding: 8px 0;' }, [
       el('span', { class: 'opt-sw-label', style: 'display:flex; align-items:center; gap:10px;' }, [el('span', { html: iconHtml(icon) }), el('span', {}, title)]),
       el('button', { type: 'button', class: 'sw' + (on ? ' on' : ''), role: 'switch', 'aria-checked': String(on), 'aria-label': title, onclick: async (e) => {
         const b = e.currentTarget;   // D201 : mise à jour sur place, la page ne se redessine pas
-        if (isFocus) await savePrefs({ focus: { ...prefsNow().focus, on: !prefsNow().focus.on } }); else await savePrefs({ [key]: !prefsNow()[key] });
+        if (isFocus) await savePrefs({ focus: { ...prefsNow().focus, on: !prefsNow().focus.on, ...(prefsNow().focus.on ? {} : { profile: 'moderate', strict: false, awake: true, remind: true }) } });   // activation : toujours Modéré
+        else await savePrefs({ [key]: !prefsNow()[key] });
         if (isFocus && !prefsNow().focus.on) await nativeStop();
         const v = !!(isFocus ? prefsNow().focus.on : prefsNow()[key]);
         b.classList.toggle('on', v); b.setAttribute('aria-checked', String(v));
@@ -195,9 +187,10 @@ export function renderOptions(root) {
     const draw = () => {
       if (!prefsNow().timer) { box.replaceChildren(); return; }
       const os = nativePlatform();
+      // Strict enregistré sans acceptation des conditions : retour à Modéré.
+      if (prefsNow().focus?.strict && !localStorage.getItem('dailyup-focus-consent')) { savePrefs({ focus: { ...prefsNow().focus, strict: false, profile: 'moderate' } }).then(draw); return; }
       box.replaceChildren(swLine('focus', 'target', 'Mode Focus pendant le chrono', draw, true), ...(prefsNow().focus?.on ? [
         focusProfiles(draw),
-        ...(!os ? [focusGuide()] : []),   // sans app native : le blocage des autres apps est seulement expliqué
         ...(!prefsNow().focus?.strict ? [] : os === 'ios' ? [el('button', { type: 'button', class: 'btn', style: 'width:100%; margin: 6px 0;', onclick: async () => { await nativePick(); } }, 'Apps autorisées (coche DailyUp)')] : []),
         ...(!prefsNow().focus?.strict ? [] : os === 'android' ? [focusApps()] : [])
       ] : []));

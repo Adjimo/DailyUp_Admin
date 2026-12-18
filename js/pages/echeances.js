@@ -4,7 +4,7 @@ import { dbDelete, dbPut } from '../core/db.js';
 import { State } from '../core/state.js';
 import { formatDate } from '../core/dates.js';
 import { loadAll } from '../features/seed.js';
-import { el, escapeHtml } from '../ui/helpers.js';
+import { el, escapeHtml, lockPageScroll, unlockPageScroll } from '../ui/helpers.js';
 import { iconHtml } from '../ui/icons.js';
 import { addDays } from '../core/calendar.js';
 import { fromMin, toMin } from '../features/planning.js';
@@ -20,11 +20,11 @@ const rangeLabel = (e) => e.endDate ? `${new Date(e.date + 'T00:00:00').getDate(
 // changement de page, geste retour…) ; l'observateur la retire dès que la dernière a disparu.
 let lockObs = null;
 function lockScroll() {
-  document.documentElement.classList.add('scroll-lock'); document.body.classList.add('scroll-lock');
+  lockPageScroll();
   if (lockObs) return;
   lockObs = new MutationObserver(() => {
     if (document.querySelector('.ech-overlay')) return;
-    document.documentElement.classList.remove('scroll-lock'); document.body.classList.remove('scroll-lock');
+    unlockPageScroll();
     lockObs.disconnect(); lockObs = null;
   });
   lockObs.observe(document.body, { childList: true });
