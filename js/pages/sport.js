@@ -524,8 +524,9 @@ async function buildPlanCard(box) {
 
 // ── E4.3 : séances d'un autre sport ──
 // Une couleur fixe par sport (repère visuel : bloc de la semaine, dépliants, séances).
-const SPORT_HUES = ['#3B9EFF', '#2FBF71', '#A77BF3', '#F25F8A', '#F2B134', '#22C3C3'];
-const sportColor = (id) => id === 'course' ? '#FF7A45' : SPORT_HUES[[...String(id)].reduce((h, c) => h + c.charCodeAt(0), 0) % SPORT_HUES.length];
+// Une teinte par sport, tirée des couleurs du thème (elle suit donc le thème clair / sombre et la palette choisie) : repère discret, jamais criard.
+const SPORT_HUES = ['var(--accent-2)', 'var(--gold)', 'color-mix(in srgb, var(--accent) 55%, var(--text-dim))', 'color-mix(in srgb, var(--gold) 55%, var(--accent-2))', 'color-mix(in srgb, var(--accent-2) 60%, var(--text-dim))', 'color-mix(in srgb, var(--accent) 70%, var(--gold))'];
+const sportColor = (id) => id === 'course' ? 'var(--accent)' : SPORT_HUES[[...String(id)].reduce((h, c) => h + c.charCodeAt(0), 0) % SPORT_HUES.length];
 const seanceLabel = (id) => State._sportCatalog?.get(id)?.label?.fr || id;
 const seanceLine = (a) => (State._sportCatalog ? seanceSummary(State._sportCatalog, a) : '') || seanceLabel(a.sport);
 
