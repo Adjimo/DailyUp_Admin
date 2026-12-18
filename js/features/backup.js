@@ -597,9 +597,9 @@ export async function renderRemindersCard(card) {
   const today = todayKey();
   const timeFor = (k) => hm(auto ? reminderMinFor(k, r, today) : timeToMin(r[k].time) );
   card.innerHTML = `
-    <div class="pl-scope rem-mode" role="group" aria-label="Mode des rappels">
-      <button type="button" class="pl-seg ${auto ? 'active' : ''}" data-mode="auto">Automatique</button>
-      <button type="button" class="pl-seg ${auto ? '' : 'active'}" data-mode="manual">Heure fixe</button>
+    <div class="opt-seg rem-mode" role="group" aria-label="Mode des rappels">
+      <button type="button" class="btn ${auto ? 'primary' : ''}" data-mode="auto">Automatique</button>
+      <button type="button" class="btn ${auto ? '' : 'primary'}" data-mode="manual">Heure fixe</button>
     </div>
     <div class="mt-2"></div>
     <div class="rem-list">
@@ -619,8 +619,8 @@ export async function renderRemindersCard(card) {
     <div class="rem-note mt-2">${permTxt}</div>
     <div class="rem-help dim text-xs mt-1" id="rem-help" hidden></div>
     <div class="save-actions mt-2">
-      ${perm !== 'granted' ? '<button class="btn sm" id="rem-perm">Autoriser les notifications</button>' : ''}
-      <button class="add-btn" id="rem-add"><span class="add-plus">+</span> Ajouter une notification</button>
+      ${perm === 'default' ? '<button class="btn full" id="rem-perm">Autoriser les notifications</button>' : ''}
+      <button class="btn full" id="rem-add">+ Ajouter une notification</button>
     </div>
   `;
   const askPermission = async () => {
@@ -632,8 +632,8 @@ export async function renderRemindersCard(card) {
     const h = card.querySelector('#rem-help');
     h.hidden = false;
     h.innerHTML = state === 'unsupported'
-      ? 'Ce navigateur ne propose pas les notifications. Sur iPhone, ajoute d\u2019abord DailyUp à l\u2019écran d\u2019accueil, puis rouvre l\u2019app depuis son icône.'
-      : 'Le téléphone bloque les notifications pour cette app. Pour les réactiver : <b>iPhone</b> : Réglages → Notifications → DailyUp. <b>Android / Chrome</b> : touche le cadenas (ou ⋮) à côté de l\u2019adresse → Autorisations → Notifications → Autoriser. Puis reviens ici.';
+      ? 'Les notifications ne sont pas disponibles ici.'
+      : 'Les notifications sont bloquées pour cette app. Autorise-les dans les réglages du téléphone, puis reviens ici.';
   };
   card.querySelectorAll('.rem-mode [data-mode]').forEach(b => b.addEventListener('click', async () => {
     const cur = await getReminders(); cur.mode = b.dataset.mode; cur.lastFired = {};
