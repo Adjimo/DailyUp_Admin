@@ -477,9 +477,10 @@ async function buildPlanCard(box) {
       </span></div>`; }).join('') || '<div class="dim text-sm">Aucun sport dans ta formation.</div>';
     return `${rows}
     <div class="dim text-xs mt-1 pl-err" data-w="${wk}" style="color:var(--danger);"></div>
-    <button class="btn-gpx pl-save mt-2" data-w="${wk}" ${saveDisabled || !Object.keys(draft.planned).length ? 'disabled' : ''}>Enregistrer le plan</button>`;
+    <button class="btn-gpx pl-save mt-2${saveDisabled ? ' is-saved' : ''}" data-w="${wk}" ${Object.keys(draft.planned).length ? '' : 'disabled'}>${saveDisabled ? 'Plan enregistré ✓' : 'Enregistrer le plan'}</button>`;
   };
-  const sameNext = JSON.stringify(dNext.planned) === JSON.stringify(nxt.planned) && nxt.source === 'stored';
+  const norm = (o) => JSON.stringify(Object.entries(o || {}).filter(([, n]) => n > 0).sort(([a], [b]) => a < b ? -1 : 1));
+  const sameNext = norm(dNext.planned) === norm(nxt.planned) && nxt.source === 'stored';
   // D188 : un seul éditeur affiché à la fois : la semaine en cours tant qu'elle est modifiable (ou en révision justifiée), sinon sa progression puis la semaine suivante.
   const body = rev
     ? `<div class="dim text-xs mb-1">Cette semaine : modification justifiée (${escapeHtml(REASON_LABELS[rev.reason] || rev.reason)}). Les séances déjà faites restent comptées ; seules les séances restantes changent.</div>${editor(cur.monday, dCur, false).replace('class="btn-gpx pl-save mt-2"', 'class="btn-gpx pl-rev-save mt-2"').replace('>Enregistrer le plan<', '>Enregistrer la modification<')}<button class="btn ghost sm pl-rev-cancel mt-1" type="button">Annuler</button>`
@@ -511,11 +512,15 @@ async function buildPlanCard(box) {
     showToast({ type: 'xp', title: 'Plan modifié', text: REASON_LABELS[State._revision.reason] }, 3000);
     State._revision = null; delete drafts[cur.monday]; buildPlanCard(box);
   });
-  box.querySelectorAll('.pl-save').forEach(btn => btn.addEventListener('click', async (e) => {
+  box.querySelectorAll('.pl-save').forEach(btn => btn.addEventListener('click', async () => {
     const wk = btn.dataset.w;
-    e.target.disabled = true;
-    const r = await savePlanForWeek(catalog, wk, drafts[wk].planned, todayMonday);
-    if (!r.ok) { err(wk, r.reason === 'locked' ? 'Cette semaine est verrouillée.' : 'Plan non enregistré.'); e.target.disabled = false; if (r.reason === 'locked') buildPlanCard(box); return; }
+    if (btn.classList.contains('is-saved')) { showToast({ type: 'xp', title: 'Plan déjà enregistré', text: 'Change un nombre de séances pour le modifier.' }, 2500); return; }
+    if (btn.dataset.busy) return;
+    btn.dataset.busy = '1';
+    let r;
+    try { r = await savePlanForWeek(catalog, wk, drafts[wk].planned, todayMonday); } catch (_) { r = { ok: false, reason: 'error' }; }
+    delete btn.dataset.busy;
+    if (!r.ok) { err(wk, r.reason === 'locked' ? 'Cette semaine est verrouillée.' : r.reason === 'empty' ? 'Ajoute au moins une séance.' : 'Plan non enregistré, réessaie.'); if (r.reason === 'locked') buildPlanCard(box); return; }
     showToast({ type: 'xp', title: 'Plan enregistré', text: `Semaine du ${formatDate(wk)}` }, 3000);
     if (wk === todayMonday) { delete drafts[wk]; }   // la semaine en cours se verrouille : les notes lisent désormais ce plan
     buildPlanCard(box);
