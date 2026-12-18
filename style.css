@@ -2536,25 +2536,22 @@ input[type="checkbox"].rem-on, input[type="checkbox"].rem-on:checked { width: 44
 input[type="checkbox"].rem-on { background-color: var(--bg-0); border-color: var(--border-strong); }
 input[type="checkbox"].rem-on:checked { background-color: var(--accent); border-color: var(--accent); }
 
-/* ── v5.5.15 : « Séances par semaine » plus coloré (tuiles d'icône, cartes à liseré, compteur, barre) ── */
-.sp-plan { border-top: 3px solid var(--accent); }
+/* ── v5.5.16 : « Séances par semaine » dans le style de l'app (cartes neutres, accent du thème, teintes tirées du thème) ── */
 .sp-plan-head { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
-.sp-plan-ico { width: 34px; height: 34px; border-radius: 11px; display: grid; place-items: center; background: var(--accent); color: var(--on-accent); flex: none; }
-.sp-plan-ico svg { width: 19px; height: 19px; color: currentColor; }
-.sp-plan-title { font-weight: 700; font-size: 1.02rem; flex: 1; }
-.sp-plan-chip { font-size: .78rem; font-weight: 700; padding: 4px 10px; border-radius: 999px; background: color-mix(in srgb, var(--accent) 22%, transparent); color: var(--gold); }
-.sp-ico { width: 32px; height: 32px; border-radius: 10px; display: inline-grid; place-items: center; flex: none; background: var(--sp); color: #fff; box-shadow: 0 2px 8px color-mix(in srgb, var(--sp) 40%, transparent); }
-.sp-ico svg { width: 18px; height: 18px; color: currentColor; stroke: currentColor; }
+.sp-plan-ico { width: 32px; height: 32px; border-radius: 10px; display: grid; place-items: center; background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent); flex: none; }
+.sp-plan-ico svg { width: 18px; height: 18px; color: currentColor; }
+.sp-plan-title { font-weight: 600; flex: 1; }
+.sp-plan-chip { font-size: .75rem; font-weight: 600; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--border-strong); color: var(--gold); }
+.sp-ico { width: 30px; height: 30px; border-radius: 9px; display: inline-grid; place-items: center; flex: none; background: color-mix(in srgb, var(--sp) 18%, transparent); color: var(--sp); }
+.sp-ico svg { width: 17px; height: 17px; color: currentColor; stroke: currentColor; }
 .sp-name:has(.sp-ico)::before { display: none; }
-.sp-row, .sp-week { border-left: 4px solid var(--sp); background: linear-gradient(90deg, color-mix(in srgb, var(--sp) 20%, transparent), color-mix(in srgb, var(--sp) 6%, transparent)); border-radius: 12px; }
-.sp-row { padding: 10px 12px; margin: 8px 0; }
-.sp-row .cnt-btn { width: 36px; height: 36px; border-radius: 12px; border-color: color-mix(in srgb, var(--sp) 55%, transparent); }
-.sp-row .cnt-btn.plus { background: var(--sp); border-color: var(--sp); color: #fff; }
-.sp-row .cnt-val { min-width: 26px; text-align: center; font-size: 1.25rem; font-weight: 800; color: var(--sp); }
-.sp-week { padding: 12px; margin: 8px 0; }
+.sp-row, .sp-week { background: var(--bg-3); border: 1px solid var(--border); border-radius: var(--r-md); }
+.sp-row { padding: 8px 12px; margin: 6px 0; }
+.sp-row .cnt-val { min-width: 24px; text-align: center; font-size: 1.1rem; font-weight: 700; color: var(--gold); }
+.sp-week { padding: 10px 12px; margin: 6px 0; }
 .sp-head { display: flex; align-items: center; gap: 10px; }
-.sp-title { flex: 1; font-weight: 600; }
-.sp-frac { font-size: .95rem; color: var(--text-dim); }
-.sp-frac b { font-size: 1.35rem; font-weight: 800; color: var(--sp); }
-.sp-bar { height: 10px; margin-top: 10px; }
-.sp-bar i { background: linear-gradient(90deg, color-mix(in srgb, var(--sp) 70%, #fff), var(--sp)); }
+.sp-title { flex: 1; font-weight: 500; }
+.sp-frac { font-size: .85rem; color: var(--text-dim); }
+.sp-frac b { font-size: 1.1rem; font-weight: 700; color: var(--gold); }
+.sp-bar { height: 8px; margin-top: 8px; background: var(--bg-0); }
+.sp-bar i { background: var(--accent); }
