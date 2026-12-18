@@ -6,6 +6,10 @@ import { addDays, dayInfo, edtEnd, edtStart, mondayOf, parseKey, periodOf, weekM
 import { colleProgramNow, endMinFor, periodBlocksFor, prefsNow } from './prefs.js';
 import { colleSlotFor, colleTitleFor, courseActiveOn, courses, dayRules, dsAt, dsConfig, weekIndexOf, withTimetableAt } from '../core/timetable.js';   // E5.3 : emploi du temps en données (meta.timetable)
 
+// Part du temps libre qui reste comptée un jour off (0,35 = objectif du jour réduit de 65 %, donc malus bien plus faible qu'un jour normal).
+export const DAY_OFF_KEEP = 0.35;
+// Jours off en plus du quota de la semaine : le 1er supplémentaire compte 50 % du temps libre, puis +15 points par jour (plafond 95 %) : plus on en pose, moins l'allègement est fort.
+export const EXTRA_OFF_KEEP_START = 0.5, EXTRA_OFF_KEEP_STEP = 0.15, EXTRA_OFF_KEEP_MAX = 0.95;
 export const DAY_LABELS = ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi', 'Dimanche'];
 // Fenêtre de la journée dans laquelle on calcule le temps libre.
 const ALLEGE_SUBJECTS = ['maths', 'physique', 'tp-physique'];
@@ -91,7 +95,7 @@ function applyOverrides(events, monday, overrides) {
     if (ov.op === 'add') {
       const f = ov.fields || {};
       const date = f.date || (f.day ? addDays(monday, f.day - 1) : null);
-      if (date) out.push({ id: `x:${ov.id}:${date}`, recurKey: ov.scope === 'all' ? `x:${ov.id}` : null, type: f.type || 'autre', custom: true, date, start: f.start || null, end: f.end || null, title: f.title || 'Créneau', teacher: f.teacher || null, room: f.room || null });
+      if (date) out.push({ id: `x:${ov.id}:${date}`, recurKey: ov.scope === 'all' ? `x:${ov.id}` : null, type: f.type || 'autre', custom: true, date, start: f.start || null, end: f.end || null, title: f.title || 'Créneau', teacher: f.teacher || null, room: f.room || null, ...(f.keep != null ? { keep: f.keep } : {}) });
       continue;
     }
     out = out.filter(ev => {
@@ -105,7 +109,7 @@ function applyOverrides(events, monday, overrides) {
       return true;
     });
   }
-  for (const ev of out) if (ev.type === 'joker') ev.title = L.dayOffTitle;   // v4 : libellé « jour off » même pour les anciens enregistrements (base inchangée)
+  for (const ev of out) if (ev.type === 'joker') ev.title = L.dayOffTitle; else if (ev.type === 'dayoff') ev.title = L.fullOffTitle;   // v4 : libellé « jour off » même pour les anciens enregistrements (base inchangée)
   return out;
 }
 
@@ -193,7 +197,8 @@ function buildWeekSync(monday, ovs) {
     const date = addDays(monday, i);
     const dayAll = all.filter(e => e.date === date && e.start).sort((a, b) => a.start.localeCompare(b.start));
     const isPause = (e) => e.type === 'pause';
-    const events = dayAll.filter(e => !isPause(e) && e.type !== 'libre');
+    const dayOff = dayAll.find(e => e.type === 'dayoff') || null;   // jour off : n'occupe aucun créneau, il allège seulement l'objectif du jour
+    const events = dayAll.filter(e => !isPause(e) && e.type !== 'libre' && e.type !== 'dayoff');
     const pauses = dayAll.filter(isPause);
     const libres = dayAll.filter(e => e.type === 'libre');
     const period = periodOf(date);
@@ -203,7 +208,9 @@ function buildWeekSync(monday, ovs) {
       const bl = periodBlocksFor(date), mm = (b) => [toMin(b.start), toMin(b.end)];
       free = freeBlocks(events, pauses, libres, i, { work: bl.filter(b => b.kind === 'work').map(mm), pauses: bl.filter(b => b.kind === 'pause').map(mm) });
     } else free = freeBlocks(events, pauses, libres, i);
-    days.push({ date, index: i, label: DAY_LABELS[i], info: dayInfo(date), period, events, free, pauses, freeMinutes: free.reduce((s, b) => s + toMin(b.end) - toMin(b.start), 0) });
+    const rawFree = free.reduce((s, b) => s + toMin(b.end) - toMin(b.start), 0);
+    // Jour off : le temps libre compté (donc l'objectif du jour et de la semaine) est réduit à DAY_OFF_KEEP, sans tomber à 0 : pénalité plus faible, pas supprimée.
+    days.push({ date, index: i, label: DAY_LABELS[i], info: dayInfo(date), period, events, free, pauses, dayOff, rawFreeMinutes: rawFree, freeMinutes: dayOff ? Math.round(rawFree * (dayOff.keep ?? DAY_OFF_KEEP)) : rawFree });
   }
   return {
     monday, mode, index: weekIndexOf(monday), days,
