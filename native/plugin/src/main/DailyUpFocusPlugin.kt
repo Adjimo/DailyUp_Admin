@@ -51,6 +51,24 @@ class DailyUpFocusPlugin : Plugin() {
         val allowed = mutableSetOf<String>(); call.getArray("allowed")?.toList<String>()?.let { allowed.addAll(it) }
         FocusState.setTheme(context, call.getObject("theme")); FocusState.set(context, true, allowed); call.resolve()
     }
+    // Export de données : écrit le fichier dans le cache de l'app puis ouvre le menu de partage du téléphone (Enregistrer dans Fichiers / Drive, envoyer…).
+    @PluginMethod fun shareFile(call: PluginCall) {
+        val text = call.getString("text")
+        if (text == null) { call.reject("empty"); return }
+        try {
+            val name = (call.getString("name") ?: "dailyup-backup.json").replace(Regex("[^A-Za-z0-9._-]"), "_")
+            val dir = java.io.File(context.cacheDir, "exports"); dir.mkdirs()
+            val f = java.io.File(dir, name); f.writeText(text, Charsets.UTF_8)
+            val uri = androidx.core.content.FileProvider.getUriForFile(context, context.packageName + ".dailyup.share", f)
+            val send = Intent(Intent.ACTION_SEND).setType("application/json").putExtra(Intent.EXTRA_STREAM, uri).putExtra(Intent.EXTRA_SUBJECT, name)
+            send.clipData = android.content.ClipData.newRawUri("", uri)
+            send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            val chooser = Intent.createChooser(send, "Enregistrer la sauvegarde")
+            chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivity(chooser)
+            call.resolve()
+        } catch (e: Exception) { call.reject(e.message ?: "share") }
+    }
     @PluginMethod fun stop(call: PluginCall) { FocusState.set(context, false, emptySet()); call.resolve() }
     @PluginMethod fun emergencyPause(call: PluginCall) { FocusState.pause(context, call.getInt("minutes") ?: 5); call.resolve() }
 }

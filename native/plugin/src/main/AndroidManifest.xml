@@ -9,6 +9,9 @@
       <intent-filter><action android:name="android.accessibilityservice.AccessibilityService"/></intent-filter>
       <meta-data android:name="android.accessibilityservice" android:resource="@xml/focus_accessibility"/>
     </service>
+    <provider android:name="androidx.core.content.FileProvider" android:authorities="${applicationId}.dailyup.share" android:exported="false" android:grantUriPermissions="true">
+      <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/dailyup_share_paths"/>
+    </provider>
     <activity android:name=".BlockActivity" android:theme="@android:style/Theme.Material.NoActionBar" android:exported="false" android:excludeFromRecents="true" android:launchMode="singleTask"/>
   </application>
 </manifest>
