@@ -89,7 +89,7 @@ export function renderSport(root) {
     const detailHtml = sel.type === 'seance' ? '' : renderActivityDetailHtml(sel);
     const hasDetail = !!detailHtml && detailHtml.trim().length > 0;
     const isExpanded = !!State._detailsExpanded;
-    const card = el('div', { class: 'card mb-4', html: `
+    const card = el('div', { class: 'card mb-4 sp-detail', style: `--sp:${sportColor(sel.sport || 'course')}`, html: `
       <div class="flex between mb-2">
         <div>
           <div class="text-lg" style="font-weight:600;">${iconHtml(typeIcon)} ${escapeHtml(sel.name)}</div>
@@ -175,6 +175,7 @@ export function renderSport(root) {
         <div class="act-meta">${formatDate(a.date)} • ${a.type === 'seance' ? escapeHtml(seanceLine(a)) : `${a.distanceKm} km • ${a.elevGain} m D+`}</div>
       </div>
       <div class="act-pace">${a.duration ? formatDuration(a.duration) : ''}</div>`;
+    btn.classList.add('sp-act'); btn.style.setProperty('--sp', sportColor(sportOf(a)));
     return btn;
   };
   const monthGroups = (sp, acts) => {
@@ -187,13 +188,15 @@ export function renderSport(root) {
   for (const sp of sportIds) {
     const acts = State.activities.filter(a => sportOf(a) === sp);
     const years = [...new Set(acts.map(a => a.date.slice(0, 4)))].sort().reverse();
-    page.appendChild(dropdown(`s:${sp}`, escapeHtml(seanceLabel(sp)), nSeances(acts.length), () => [
+    const group = dropdown(`s:${sp}`, escapeHtml(seanceLabel(sp)), nSeances(acts.length), () => [
       ...(sp === selSport ? selNodes : []),
       ...(!acts.length ? [el('div', { class: 'dim text-sm', style: 'padding:6px 2px;' }, 'Aucune séance pour l’instant.')]
         : years.length > 1
         ? years.map(y => { const ya = acts.filter(a => a.date.startsWith(y)); return dropdown(`y:${sp}:${y}`, y, nSeances(ya.length), () => monthGroups(sp, ya)); })
         : monthGroups(sp, acts))
-    ], 'month-group sp-sport', sp === selSport ? () => setTimeout(() => renderMap(sel), 50) : null));
+    ], 'month-group sp-sport', sp === selSport ? () => setTimeout(() => renderMap(sel), 50) : null);
+    group.style.setProperty('--sp', sportColor(sp));
+    page.appendChild(group);
   }
 
   root.appendChild(page);
@@ -440,8 +443,22 @@ async function buildPlanCard(box) {
     done[sp] = (done[sp] || 0) + 1;
   }
   const lbl = (id) => escapeHtml(catalog.get(id)?.label?.fr || id);
+  // Pictogramme par sport (tuile colorée) : choisi d'après l'identifiant ; « bolt » par défaut.
+  const ico = (id) => {
+    const k = String(id).toLowerCase();
+    const n = /velo|cycl|vtt/.test(k) ? 'cycle' : /rando|marche|trek/.test(k) ? 'boot' : /escal|alpin|montag/.test(k) ? 'mountain'
+      : /yoga|etir|stretch|pilates/.test(k) ? 'lotus' : /nata|swim|nage|aviron|voile/.test(k) ? 'wind'
+      : /foot|basket|rugby|hand|volley|collect|tennis|badm/.test(k) ? 'people' : /cours|run|trail/.test(k) ? 'run' : 'bolt';
+    return `<span class="sp-ico">${iconHtml(n)}</span>`;
+  };
   State._planChanges = await loadSportPlans();
-  const curRows = Object.entries(cur.planned).map(([id, n]) => `<div class="flex between text-sm"><span>${lbl(id)}${hiddenSports(State._planChanges).has(id) ? ' (retiré lundi)' : ''}</span><span class="dim">${done[id] || 0} / ${n}</span></div>`).join('') || '<div class="dim text-xs">Pas de plan annoncé.</div>';
+  let sumDone = 0, sumPlan = 0;
+  const curRows = Object.entries(cur.planned).map(([id, n]) => {
+    const d = done[id] || 0, ok = d >= n; sumDone += Math.min(d, n); sumPlan += n;
+    return `<div class="sp-week${ok ? ' ok' : ''}" style="--sp:${sportColor(id)}" aria-label="${lbl(id)} : ${d} sur ${n} faite${d > 1 ? 's' : ''}">
+    <div class="sp-head">${ico(id)}<span class="sp-title">${lbl(id)}${hiddenSports(State._planChanges).has(id) ? ' (retiré lundi)' : ''}</span><span class="sp-frac"><b>${d}</b>/${n}${ok ? ' ✓' : ''}</span></div>
+    <div class="sp-bar"><i style="width:${n ? Math.min(100, Math.round(100 * d / n)) : 0}%"></i></div></div>`;
+  }).join('');
   // D189 (S4) : l'éditeur ne liste que les sports de SA formation (plus de « + Ajouter un sport ») ; D190 : un sport de la formation reste à 1 au minimum, un ancien sport hors formation peut être retiré (« − » à 1).
   const ep = model.epochAt(mdl, todayMonday);
   const plansAll = await loadSportPlans(), off = hiddenSports(plansAll);
@@ -451,8 +468,8 @@ async function buildPlanCard(box) {
   const required = new Set(applySports(Object.keys(ep?.sport?.defaultPlan || {}), plansAll).filter(id => catalog.has(id)));
   for (const d of [dNext, dCur]) if (d) for (const id of required) if (!(d.planned[id] > 0)) d.planned = { ...d.planned, [id]: 1 };
   const editor = (wk, draft, saveDisabled) => {
-    const rows = mine.map(id => { const n = draft.planned[id] || 0, floor = required.has(id) ? 1 : 0; return `<div class="flex between" style="align-items:center; margin:4px 0;">
-      <span class="${n ? '' : 'dim'}">${lbl(id)}</span>
+    const rows = mine.map(id => { const n = draft.planned[id] || 0, floor = required.has(id) ? 1 : 0; return `<div class="flex between sp-row" style="--sp:${sportColor(id)}">
+      <span class="sp-name${n ? '' : ' dim'}">${ico(id)}${lbl(id)}</span>
       <span class="flex gap-2" style="align-items:center;">
         <button class="cnt-btn pl-step" data-w="${wk}" data-s="${id}" data-d="-1" aria-label="Moins de séances de ${lbl(id)}" ${n <= floor ? 'disabled' : ''}>−</button>
         <span class="cnt-val">${n}</span>
@@ -468,10 +485,11 @@ async function buildPlanCard(box) {
     ? `<div class="dim text-xs mb-1">Cette semaine : modification justifiée (${escapeHtml(REASON_LABELS[rev.reason] || rev.reason)}). Les séances déjà faites restent comptées ; seules les séances restantes changent.</div>${editor(cur.monday, dCur, false).replace('class="btn-gpx pl-save mt-2"', 'class="btn-gpx pl-rev-save mt-2"').replace('>Enregistrer le plan<', '>Enregistrer la modification<')}<button class="btn ghost sm pl-rev-cancel mt-1" type="button">Annuler</button>`
     : dCur
     ? `<div class="dim text-xs mb-1">Cette semaine : nombre de séances par sport</div>${editor(cur.monday, dCur, false)}`
-    : `<div class="dim text-xs mb-1">Cette semaine (faites / prévues)</div>${curRows}<button class="btn ghost sm pl-rev-open mt-1" type="button">Modifier pour une raison valable</button>
+    : `<div class="dim text-xs mb-1">Cette semaine</div>${curRows}<button class="btn ghost sm pl-rev-open mt-1" type="button">Modifier pour une raison valable</button>
     <div class="dim text-xs mb-1 mt-3">Semaine du ${formatDate(nxt.monday)}${nxt.source === 'stored' ? '' : ' (proposé : même plan que la semaine précédente)'}</div>
     ${editor(nxt.monday, dNext, sameNext)}`;
-  box.innerHTML = `<div style="font-weight:600;" class="mb-1">Séances par semaine</div>${body}`;
+  const chip = dCur ? `${Object.values(dCur.planned).reduce((a, b) => a + b, 0)} / sem.` : sumPlan ? `${sumDone}/${sumPlan} faites` : '';
+  box.innerHTML = `<div class="sp-plan-head"><span class="sp-plan-ico">${iconHtml('bolt')}</span><span class="sp-plan-title">Séances par semaine</span>${chip ? `<span class="sp-plan-chip">${chip}</span>` : ''}</div>${body}`;
   if (exCtl && exCtl.childNodes.length) { const ex = el('div', { class: 'sp-excuse' }); ex.appendChild(exCtl); box.appendChild(ex); }
   const err = (wk, m) => { const n = box.querySelector(`.pl-err[data-w="${wk}"]`); if (n) n.textContent = m; };
   const apply = (wk, r) => { if (!r.ok) { err(wk, r.reason === 'too-many-sports' ? 'Nombre maximum de sports atteint.' : r.reason === 'max' ? 'Maximum atteint.' : ''); return; } drafts[wk].planned = r.plan; buildPlanCard(box); };
@@ -505,6 +523,9 @@ async function buildPlanCard(box) {
 }
 
 // ── E4.3 : séances d'un autre sport ──
+// Une couleur fixe par sport (repère visuel : bloc de la semaine, dépliants, séances).
+const SPORT_HUES = ['#3B9EFF', '#2FBF71', '#A77BF3', '#F25F8A', '#F2B134', '#22C3C3'];
+const sportColor = (id) => id === 'course' ? '#FF7A45' : SPORT_HUES[[...String(id)].reduce((h, c) => h + c.charCodeAt(0), 0) % SPORT_HUES.length];
 const seanceLabel = (id) => State._sportCatalog?.get(id)?.label?.fr || id;
 const seanceLine = (a) => (State._sportCatalog ? seanceSummary(State._sportCatalog, a) : '') || seanceLabel(a.sport);
 
