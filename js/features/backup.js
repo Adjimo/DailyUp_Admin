@@ -44,40 +44,71 @@ export async function buildSnapshot() {
 
 // Enregistre un fichier texte. Dans l'app Android (APK) le téléchargement par lien ne marche pas : on écrit le fichier puis on ouvre le menu
 // de partage du téléphone (Enregistrer dans Drive / Fichiers, envoyer…). Sur le web : téléchargement classique.
+// Dernier recours (aucune méthode ne marche) : le contenu s'affiche pour être copié, les données ne sont donc jamais bloquées.
 function nativePlugin(name) {
-  try { const c = window.Capacitor; if (!c?.isNativePlatform?.()) return null; return c.Plugins?.[name] || (c.isPluginAvailable?.(name) && c.registerPlugin?.(name)) || null; } catch { return null; }
+  try {
+    const c = window.Capacitor; if (!c?.isNativePlatform?.()) return null;
+    return c.registerPlugin?.(name) || c.Plugins?.[name] || null;   // registerPlugin : marche sans bundler, pour tout plugin natif installé
+  } catch { return null; }
 }
+const isCancel = (e) => /cancel|dismiss|abort/i.test(String(e?.message || e?.name || e));
+
+function showCopyFallback(name, text, reason) {
+  document.getElementById('export-fallback')?.remove();
+  const ta = el('textarea', { readonly: '', style: 'width:100%;height:42vh;font:12px monospace;background:var(--bg-0);color:var(--text);border:1px solid var(--border-strong);border-radius:10px;padding:8px;' });
+  ta.value = text;
+  const close = () => ov.remove();
+  const copy = async () => { try { await navigator.clipboard.writeText(text); } catch { ta.focus(); ta.select(); try { document.execCommand('copy'); } catch {} } showToast({ type: 'xp', title: 'Copié', text: 'Colle-le dans un fichier ou un message à toi-même.' }, 2500); };
+  const ov = el('div', { id: 'export-fallback', style: 'position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.6);display:flex;align-items:flex-end;' }, [
+    el('div', { style: 'width:100%;background:var(--bg-2);border-radius:16px 16px 0 0;padding:16px;max-height:90vh;overflow:auto;' }, [
+      el('div', { style: 'font-weight:600;margin-bottom:4px;' }, 'Sauvegarde : copie manuelle'),
+      el('div', { class: 'dim text-xs', style: 'margin-bottom:8px;' }, `${name} — l'enregistrement automatique a échoué${reason ? ` (${reason})` : ''}. Copie le texte puis colle-le dans un fichier.`),
+      ta,
+      el('div', { style: 'display:flex;gap:8px;margin-top:10px;' }, [
+        el('button', { class: 'btn primary', style: 'flex:1;justify-content:center;', onclick: copy }, 'Copier'),
+        el('button', { class: 'btn', style: 'flex:1;justify-content:center;', onclick: close }, 'Fermer')
+      ])
+    ])
+  ]);
+  document.body.appendChild(ov);
+}
+
 async function saveTextFile(name, text) {
+  let why = '';
   const FS = nativePlugin('Filesystem'), SH = nativePlugin('Share');
   if (FS && SH) {
     try {
       const w = await FS.writeFile({ path: name, data: text, directory: 'CACHE', encoding: 'utf8' });
-      await SH.share({ title: name, dialogTitle: 'Enregistrer la sauvegarde', url: w.uri });
+      await SH.share({ title: name, dialogTitle: 'Enregistrer la sauvegarde', files: [w.uri] });
       return true;
-    } catch (e) {
-      if (/cancel|dismiss|abort/i.test(String(e?.message || e))) return true;   // menu fermé par la personne : pas une erreur
-      console.warn('export natif', e);
-    }
-  }
+    } catch (e) { if (isCancel(e)) return true; why = String(e?.message || e); console.warn('export natif', e); }
+  } else if (window.Capacitor?.isNativePlatform?.()) why = 'modules Filesystem/Share absents : reconstruis l’APK';
   try {   // partage de fichier du navigateur, quand il existe
     const f = new File([text], name, { type: 'application/json' });
     if (navigator.canShare?.({ files: [f] })) { await navigator.share({ files: [f], title: name }); return true; }
-  } catch (e) { if (e?.name === 'AbortError') return true; }
-  try {   // téléchargement classique (navigateur)
-    const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
-    const a = document.createElement('a');
-    a.href = url; a.download = name;
-    document.body.appendChild(a); a.click(); document.body.removeChild(a);
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-    return true;
-  } catch (e) { console.warn('export web', e); return false; }
+  } catch (e) { if (isCancel(e)) return true; why = why || String(e?.message || e); }
+  if (!window.Capacitor?.isNativePlatform?.()) {   // navigateur : téléchargement classique
+    try {
+      const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+      const a = document.createElement('a');
+      a.href = url; a.download = name;
+      document.body.appendChild(a); a.click(); document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      return true;
+    } catch (e) { why = why || String(e?.message || e); }
+  }
+  showCopyFallback(name, text, why);
+  return true;   // les données sont affichées : rien n'est perdu
 }
 
 export async function exportData() {
-  const data = await buildSnapshot();
-  const ok = await saveTextFile(`dailyup-backup-${todayKey()}.json`, JSON.stringify(data, null, 2));
-  if (ok) await markExport();   // « dernière sauvegarde » seulement si le fichier est bien parti
-  else showToast({ type: 'xp', title: 'Export impossible', text: 'Le fichier n’a pas pu être enregistré. Réessaie.' }, 4000);
+  try {
+    const data = await buildSnapshot();
+    const ok = await saveTextFile(`dailyup-backup-${todayKey()}.json`, JSON.stringify(data, null, 2));
+    if (ok) await markExport();
+  } catch (e) {
+    showToast({ type: 'err', title: 'Export impossible', text: String(e?.message || e) }, 6000);
+  }
 }
 
 // Sauvegarde auto au premier lancement de la journée. Stockée en IndexedDB
