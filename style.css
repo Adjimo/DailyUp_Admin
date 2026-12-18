@@ -2495,3 +2495,38 @@ input[type=range] { pointer-events: none; }
 .gpx-preview-modal.focus-modal p { margin: 0; padding: 0 4px; line-height: 1.5; overflow-wrap: anywhere; }
 .gpx-preview-modal.focus-modal .btn { box-sizing: border-box; }
 /* v5.5.7 : doublons ci-dessus (.opt-sub, .opt-sub-sec) : la dernière règle l'emporte, volontairement laissée telle quelle */
+
+/* Onglet Sport : une couleur par sport */
+.sp-name { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; }
+.sp-name::before { content: ''; width: 11px; height: 11px; border-radius: 50%; background: var(--sp); flex: none; }
+.sp-row { align-items: center; margin: 6px 0; padding: 8px 10px; border-radius: 10px; background: color-mix(in srgb, var(--sp) 14%, transparent); }
+.sp-week { margin: 8px 0; padding: 10px; border-radius: 10px; background: color-mix(in srgb, var(--sp) 14%, transparent); font-size: .9rem; }
+.sp-bar { height: 9px; margin-top: 8px; border-radius: 9px; background: color-mix(in srgb, var(--sp) 25%, transparent); overflow: hidden; }
+.sp-bar i { display: block; height: 100%; background: var(--sp); border-radius: 9px; }
+.sp-sport > .month-head { border-left: 6px solid var(--sp); background: color-mix(in srgb, var(--sp) 16%, var(--bg-3)); padding: 14px 12px; }
+.sp-sport > .month-head .month-name { font-size: 1rem; }
+.sp-act { border-left: 4px solid var(--sp); }
+.sp-act .act-icon { color: var(--sp); background: color-mix(in srgb, var(--sp) 18%, transparent); }
+.sp-detail { border-top: 4px solid var(--sp); }
+.sp-detail .metric { background: color-mix(in srgb, var(--sp) 14%, transparent); border-color: var(--sp); }
+.sp-detail .m-val { color: var(--sp); background: none; -webkit-text-fill-color: currentColor; }
+
+/* ── v5.5.11 : boutons des Options au style « Enregistrer et recalculer » (.btn / .btn.primary) ── */
+.opt-seg { display: flex; gap: 8px; }
+.opt-seg .btn { flex: 1; justify-content: center; }
+.opt-fold .opt-seg { margin-bottom: 2px; }
+.opt-fold .save-actions { display: flex; flex-direction: column; gap: 8px; }
+.opt-fold .save-actions .btn.full { width: 100%; }
+
+/* Cases de notifications : carte propre, heure en pastille, vrai interrupteur à la place de la case à cocher */
+.opt-fold .rem-list { gap: 8px; }
+.opt-fold .rem-row { background: var(--bg-2); border: 1px solid var(--border); border-radius: var(--r-md); padding: 10px 12px; gap: 10px; }
+.opt-fold .rem-row .rg-reason { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: .9rem; font-weight: 500; }
+.opt-fold .rem-row .rg-reason svg { width: 18px; height: 18px; color: var(--accent); flex: none; }
+.opt-fold .rem-row .rem-sub { flex-basis: 100%; margin-top: 0; }
+.opt-fold .rem-row .rem-time { width: 96px; padding: 7px 10px; border-radius: 999px; background: var(--bg-3); border: 1px solid var(--border-strong); text-align: center; font-weight: 600; }
+.opt-fold .rem-row .rem-time:disabled { opacity: .55; }
+.rem-on { -webkit-appearance: none; appearance: none; flex: none; position: relative; width: 44px; height: 26px; margin: 0; border-radius: 999px; background: var(--bg-0); border: 1px solid var(--border-strong); cursor: pointer; transition: background .2s, border-color .2s; }
+.rem-on::before { content: ''; position: absolute; top: 2px; left: 2px; width: 20px; height: 20px; border-radius: 50%; background: var(--text-mute); transition: transform .2s, background .2s; }
+.rem-on:checked { background: var(--accent); border-color: var(--accent); }
+.rem-on:checked::before { transform: translateX(18px); background: var(--bg-0); }
