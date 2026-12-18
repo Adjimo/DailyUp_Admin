@@ -2555,3 +2555,12 @@ input[type="checkbox"].rem-on:checked { background-color: var(--accent); border-
 .sp-frac b { font-size: 1.1rem; font-weight: 700; color: var(--gold); }
 .sp-bar { height: 8px; margin-top: 8px; background: var(--bg-0); }
 .sp-bar i { background: var(--accent); }
+
+/* v5.5.17 : page Sport, un peu plus de couleur (accent du thème) et bouton d'enregistrement du plan */
+.sp-plan { border-top: 3px solid var(--accent); }
+.sp-plan-head { padding: 8px 10px; margin: -2px -2px 12px; border-radius: var(--r-md); background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 16%, transparent), transparent); }
+.sp-plan .pl-save { width: 100%; background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
+.sp-plan .pl-save.is-saved { background: color-mix(in srgb, var(--accent) 14%, var(--bg-3)); border-color: var(--border-strong); color: var(--gold); }
+.sp-plan .pl-rev-save { width: 100%; background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
+.sp-sport > .month-head { border-left-width: 4px; background: color-mix(in srgb, var(--sp) 10%, var(--bg-3)); }
+.sp-tab { border-radius: 999px; }
