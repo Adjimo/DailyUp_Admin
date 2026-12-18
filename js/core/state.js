@@ -1,7 +1,7 @@
 // État global de l'application
 
 // Version sémantique app affichée dans le profil. Incrémente à chaque release.
-export const APP_VERSION = '5.5.8';
+export const APP_VERSION = '5.5.11';
 
 // Version admin (true) : « Relancer le tutoriel » dans Options. Version utilisateur : false.
 export const IS_ADMIN = false;
