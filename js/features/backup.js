@@ -152,7 +152,7 @@ export async function downloadAutoBackup(date) {
 export async function onImportFile(e) {
   const file = e.target.files?.[0];
   if (!file) return;
-  if (!(await askConfirm({ title: 'Remplacer tes données ?', text: 'Importer va REMPLACER toutes tes données actuelles.', confirmLabel: 'Importer', danger: true }))) { try { e.target.value = ''; } catch { /* sans conséquence */ } return; }
+  if (!(await askConfirm({ title: 'Remplacer tes données ?', text: 'Importer va REMPLACER toutes tes données actuelles.', confirmLabel: 'Importer' }))) { try { e.target.value = ''; } catch { /* sans conséquence */ } return; }
   try {
     const text = await file.text();
     const data = JSON.parse(text);
