@@ -3,7 +3,6 @@
 import { DAY_LABELS } from '../features/planning.js';
 import { loadCycle, purgeDisabledTodo, saveCycle } from '../features/todo.js';
 import { todoWorkSubjects } from '../features/todo-subjects.js';
-import { resetCycle } from '../features/todo-cycle.js';
 import { loadRecur, newRecurId, saveRecur, weekParity } from '../features/todo-recur.js';
 import { todayKey } from '../core/dates.js';
 import { mondayOf, parseKey } from '../core/calendar.js';
@@ -84,10 +83,6 @@ export async function renderTodoSettings(root) {
 
   function drawCycles() {
     cycle.subjects.forEach((sub, i) => body.appendChild(cycleCard(sub, i)));
-    body.appendChild(el('button', { class: 'ts-danger', onclick: async () => {
-      if (!(await askConfirm({ title: 'Remplacer tous les cycles ?', text: 'Les cycles reprendront leurs valeurs par défaut.', confirmLabel: 'Remplacer', danger: true }))) return;
-      Object.assign(cycle, JSON.parse(JSON.stringify(await resetCycle()))); await purgeDisabledTodo(); keepScroll(draw);
-    } }, 'Valeurs par défaut'));
   }
 
   // ── Récurrents ────────────────────────────────────────────────────────────

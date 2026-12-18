@@ -139,12 +139,12 @@ async function buildPlanning(root, rerender) {
   if (jokers.length) {
     const jd = week.days.find(d => d.date === jokers[0].date);
     root.appendChild(el('button', { type: 'button', class: 'pl-joker-note', onclick: () => openJoker(week, goals, rerender, jokers[0]) },
-      [el('span', { html: iconHtml('star') }), `${L.dayOff} : soirée du ${jd.label.toLowerCase()} ${parseKey(jd.date).getDate()} banalisée`]));
+      [el('span', { html: iconHtml('star') }), `${L.dayOff} · ${jd.label.toLowerCase()} ${parseKey(jd.date).getDate()}`]));
   }
   for (const off of dayOffEvents(week)) {
     const od = week.days.find(d => d.date === off.date);
     root.appendChild(el('button', { type: 'button', class: 'pl-joker-note', onclick: () => openDayOff(week, rerender, off) },
-      [el('span', { html: iconHtml('star') }), `${L.fullOff} : ${od.label.toLowerCase()} ${parseKey(od.date).getDate()} · objectif allégé`]));
+      [el('span', { html: iconHtml('star') }), `${L.fullOff} · ${od.label.toLowerCase()} ${parseKey(od.date).getDate()} · ${Math.round((off.keep ?? DAY_OFF_KEEP) * 100)} %`]));
   }
 
   // Légende : le temps libre est calculé (jamais ajouté à la main), il n'y figure pas.
@@ -197,7 +197,7 @@ async function openDayOff(week, rerender, ev = null) {
   if (ev) {
     const d = week.days.find(x => x.date === ev.date);
     body.append(
-      el('div', { class: 'pl-hint' }, `${d.label} ${parseKey(d.date).getDate()} : jour off. Objectif du jour allégé (pas supprimé).`),
+      el('div', { class: 'pl-hint' }, `${d.label} ${parseKey(d.date).getDate()} · ${Math.round((ev.keep ?? DAY_OFF_KEEP) * 100)} % du temps libre compté.`),
       el('button', { class: 'btn full danger', onclick: async () => {
         try { await removeDayOff(ev); await loadAll(); close(); rerender(); showToast({ type: 'xp', title: L.fullOffRemoved, text: 'Objectifs recalculés.' }, 3000); } catch (e) { fail(e); }
       } }, L.fullOffRemove)
@@ -214,11 +214,11 @@ async function openDayOff(week, rerender, ev = null) {
       onclick: () => { pick = d.date; paint(); }
     }, `${d.label.slice(0, 3)} ${parseKey(d.date).getDate()}`)));
     const d = choices.find(x => x.date === pick), keepNow = nextDayOffKeep(week), kept = Math.round(d.rawFreeMinutes * keepNow);
-    info.textContent = `Objectif du jour : temps libre compté ${formatDuration(d.rawFreeMinutes)} → ${formatDuration(kept)} (malus réduit en conséquence).` + (extra ? ` Jour supplémentaire : ${Math.round(keepNow * 100)} % du temps libre compté.` : '');
+    info.textContent = `Temps libre compté : ${formatDuration(d.rawFreeMinutes)} → ${formatDuration(kept)} (${Math.round(keepNow * 100)} %)` + (extra ? ' · en plus du quota' : '');
   };
   paint();
   body.append(
-    el('div', { class: 'pl-hint' }, q.n ? `Jours off prévus cette semaine (${q.why}) : ${q.n}, en plus de la soirée off. Au-delà, c’est possible : le 1er jour en plus compte 50 % du temps libre, puis +15 points par jour (max 95 %).` : 'Pas de jour off prévu cette semaine, mais tu peux en poser : le 1er compte 50 % du temps libre, puis +15 points par jour (max 95 %).'),
+    ...(q.n ? [el('div', { class: 'pl-hint' }, `${dayOffEvents(week).length}/${q.n} dans le quota`)] : []),
     box, info,
     el('button', { class: 'btn full', onclick: async (e) => {
       e.currentTarget.disabled = true;
@@ -247,7 +247,7 @@ async function openJoker(week, goals, rerender, ev = null) {
   if (ev) {   // joker déjà posé : on peut le retirer
     const d = week.days.find(x => x.date === ev.date);
     body.append(
-      el('div', { class: 'pl-hint' }, `Soirée du ${d.label.toLowerCase()} ${parseKey(d.date).getDate()} banalisée (${range(ev.start, ev.end)}).`),
+      el('div', { class: 'pl-hint' }, `${d.label} ${parseKey(d.date).getDate()} · ${range(ev.start, ev.end)}`),
       el('button', { class: 'btn full danger', onclick: async () => {
         try { await removeJoker(ev); await loadAll(); close(); rerender(); showToast({ type: 'xp', title: L.dayOffRemoved, text: 'Objectifs recalculés.' }, 3000); } catch (e) { fail(e); }
       } }, L.dayOffRemove)
@@ -273,7 +273,7 @@ async function openJoker(week, goals, rerender, ev = null) {
   };
   paint();
   body.append(
-    el('div', { class: 'pl-hint' }, `Banalise une soirée de travail de cette semaine (${JOKERS_PER_WEEK} par semaine).`),
+    el('div', { class: 'pl-hint' }, `${JOKERS_PER_WEEK} par semaine.`),
     catBox, info,
     el('button', { class: 'btn full', onclick: async (e) => {
       e.currentTarget.disabled = true;
