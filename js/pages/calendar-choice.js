@@ -67,7 +67,7 @@ export function openCalendarChoice(rerender, opts = {}) {
 
   // Formulaire de dates (semestres, libre) : l'aperçu n'écrit rien ; une saisie refusée reste affichée avec un message fixe.
   const form = (z, initial = {}) => {
-    const f = customForm({ preset: z, initial, onBack: () => { message = ''; failed = false; list(); }, onPreview: (vals) => {
+    const f = customForm({ preset: z, initial, onBack: () => { if (opts.backCloses) { close?.(); return; } message = ''; failed = false; list(); }, onPreview: (vals) => {
       const p = previewPreset(z.id, vals);
       if (!p.ok) { f.say(p.message); return; }
       preview(z, vals);
@@ -85,7 +85,8 @@ export function openCalendarChoice(rerender, opts = {}) {
     else nodes.push(summaryNode(p.summary));
     nodes.push(el('div', { class: 'pl-hint' }, 'Ce choix remplace le calendrier actuel. Tu pourras le changer à nouveau.'));
     const go = el('button', { type: 'button', class: 'btn full', 'data-cal-apply': z.id, ...(p.ok ? {} : { disabled: 'disabled' }), onclick: async () => {
-      if (!armed) { armed = true; go.textContent = 'Confirmer ce calendrier'; tell('Appuie encore une fois pour enregistrer ce calendrier.', false); return; }
+      if (!armed && !opts.backCloses) { armed = true;   // dans l'introduction (profil neuf, rien à perdre) : un seul appui suffit
+        go.textContent = 'Confirmer ce calendrier'; tell('Appuie encore une fois pour enregistrer ce calendrier.', false); return; }
       go.disabled = true;
       const res = await apply(z.id, formToOptions(z.id, vals || {}), { force: true });
       const m = applyMessage(res);
@@ -95,7 +96,7 @@ export function openCalendarChoice(rerender, opts = {}) {
       showToast({ type: 'xp', icon: 'check', title: SAVED_MESSAGE, text: z.label }, 3000);
       close?.();   // ferme tout : le rafraîchissement se fait à la fermeture
     } }, 'Appliquer ce calendrier');
-    nodes.push(go, say, el('button', { type: 'button', class: 'btn ghost full', 'data-cal-back': '1', onclick: () => { if (vals) { form(z, vals); return; } message = ''; failed = false; list(); } }, 'Retour'));
+    nodes.push(go, say, el('button', { type: 'button', class: 'btn ghost full', 'data-cal-back': '1', onclick: () => { if (opts.backCloses) { close?.(); return; } if (vals) { form(z, vals); return; } message = ''; failed = false; list(); } }, 'Retour'));
     host.replaceChildren(...nodes);
   };
 
