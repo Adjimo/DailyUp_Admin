@@ -95,3 +95,36 @@ export function progressBar(value, height = 10) {
 export function addBtn(label, onclick, extra = '') {
   return el('button', { type: 'button', class: ('add-btn ' + extra).trim(), onclick }, [el('span', { class: 'add-plus' }, '+'), ' ' + label]);
 }
+
+// ── Défilement : la page ne remonte jamais toute seule ───────────────────────
+// restoreScroll(y) : remet la page à la position y, même si son contenu se remplit après coup (la page est d'abord plus courte,
+// le navigateur ramène alors le défilement en haut). Réessaie à chaque image jusqu'à ~1,2 s, s'arrête dès que la position est atteinte
+// ou dès que la personne fait défiler elle-même.
+export function restoreScroll(y, alive = () => true) {
+  if (!y || y < 1) return;
+  let frames = 0, userMoved = false;
+  const stop = () => { userMoved = true; };
+  window.addEventListener('touchstart', stop, { once: true, passive: true });
+  window.addEventListener('wheel', stop, { once: true, passive: true });
+  const tick = () => {
+    if (userMoved || !alive() || frames++ > 72) return;
+    if (Math.abs(window.scrollY - y) > 1) window.scrollTo(0, y);
+    const reachable = document.documentElement.scrollHeight - window.innerHeight;
+    if (reachable >= y - 1 && Math.abs(window.scrollY - y) <= 1 && frames > 4) return;   // atteint (quelques images de marge pour le contenu tardif)
+    requestAnimationFrame(tick);
+  };
+  window.scrollTo(0, y);
+  requestAnimationFrame(tick);
+}
+
+// Verrou de défilement (fenêtres plein écran) : retire le verrou en remettant la page où elle était (overflow:hidden la ramenait en haut).
+let lockedAt = null;
+export function lockPageScroll() {
+  if (lockedAt === null) lockedAt = window.scrollY;
+  document.documentElement.classList.add('scroll-lock'); document.body.classList.add('scroll-lock');
+}
+export function unlockPageScroll() {
+  document.documentElement.classList.remove('scroll-lock'); document.body.classList.remove('scroll-lock');
+  const y = lockedAt; lockedAt = null;
+  if (y) window.scrollTo(0, y);
+}

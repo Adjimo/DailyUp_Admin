@@ -1,5 +1,6 @@
 // Navigation entre les pages
 import { State } from '../core/state.js';
+import { restoreScroll } from './helpers.js';
 import { prefetchWeekWork, renderHome } from '../pages/home.js';
 import { renderOptions } from '../pages/options.js';
 import { renderPlanning } from '../pages/planning.js';
@@ -47,7 +48,8 @@ export function navigate(route) {
   };
 
   if (!prev || prev === route || reduceMotion() || !view.animate) {
-    prep.catch(() => null).then(stage => { if (token === navToken) { show(stage); if (prev !== route) window.scrollTo(0, 0); } });
+    const keepY = prev === route ? window.scrollY : 0;   // même page redessinée (retour d'un panneau…) : on reste où on était
+    prep.catch(() => null).then(stage => { if (token === navToken) { show(stage); if (prev !== route) window.scrollTo(0, 0); else restoreScroll(keepY, () => token === navToken); } });
     return;
   }
 
@@ -93,10 +95,11 @@ export function render(prefetched = false) {
   const route = State.currentRoute;
   if (!PAGES[route]) return;
   const token = ++renderToken;
+  const keepY = prefetched ? 0 : window.scrollY;   // re-rendu déclenché depuis la page : la position est gardée (navigate s'en charge lui-même)
   if (STAGED.has(route)) {
-    return buildStage(route).then(stage => { if (token === renderToken) commit(view, stage); });
+    return buildStage(route).then(stage => { if (token === renderToken) { commit(view, stage); restoreScroll(keepY, () => token === renderToken && State.currentRoute === route); } });
   }
-  const paint = () => { if (token !== renderToken) return; view.innerHTML = ''; PAGES[route](view); };
+  const paint = () => { if (token !== renderToken) return; view.innerHTML = ''; PAGES[route](view); restoreScroll(keepY, () => token === renderToken && State.currentRoute === route); };
   if (prefetched) return paint();
   return prefetchRoute(route).catch(() => {}).then(paint);
 }
