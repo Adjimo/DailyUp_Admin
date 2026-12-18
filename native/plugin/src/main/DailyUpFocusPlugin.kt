@@ -59,7 +59,7 @@ class DailyUpFocusPlugin : Plugin() {
             val name = (call.getString("name") ?: "dailyup-backup.json").replace(Regex("[^A-Za-z0-9._-]"), "_")
             val dir = java.io.File(context.cacheDir, "exports"); dir.mkdirs()
             val f = java.io.File(dir, name); f.writeText(text, Charsets.UTF_8)
-            val uri = androidx.core.content.FileProvider.getUriForFile(context, context.packageName + ".dailyup.share", f)
+            val uri = androidx.core.content.FileProvider.getUriForFile(context, "app.dailyup.focus.share", f)
             val send = Intent(Intent.ACTION_SEND).setType("application/json").putExtra(Intent.EXTRA_STREAM, uri).putExtra(Intent.EXTRA_SUBJECT, name)
             send.clipData = android.content.ClipData.newRawUri("", uri)
             send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
