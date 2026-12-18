@@ -1,4 +1,17 @@
-{ "name": "dailyup-native", "private": true, "version": "0.1.0",
-  "scripts": { "sync": "rm -rf www && mkdir www && cp -r ../index.html ../manifest.json ../sw.js ../style.css ../js ../icons ../data www/ && npx cap sync" },
-  "dependencies": { "@capacitor/core": "^6.0.0", "@capacitor/ios": "^6.0.0", "@capacitor/android": "^6.0.0", "dailyup-focus-plugin": "file:./plugin" },
-  "devDependencies": { "@capacitor/cli": "^6.0.0" } }
+{
+  "name": "dailyup-native",
+  "private": true,
+  "version": "0.1.0",
+  "scripts": {
+    "sync": "rm -rf www && mkdir www && cp -r ../index.html ../manifest.json ../sw.js ../style.css ../js ../icons ../data www/ && npx cap sync"
+  },
+  "dependencies": {
+    "@capacitor/core": "^6.0.0",
+    "@capacitor/ios": "^6.0.0",
+    "@capacitor/android": "^6.0.0",
+    "dailyup-focus-plugin": "file:./plugin"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^6.0.0"
+  }
+}
