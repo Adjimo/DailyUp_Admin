@@ -27,7 +27,7 @@ import { loadCalendar } from './core/calendar-load.js';
 import { loadTimetable } from './features/timetable-load.js';
 import { migrationNotice } from './features/migration-notice.js';
 import { showWhatsNewIfDue } from './pages/whatsnew.js';
-import { initFocus } from './features/focus.js';
+import { initFocus, persistFocusApps, restoreFocusApps } from './features/focus.js';
 import { showFocusReturn } from './pages/focus-return.js';
 
 export function showSplash() {
@@ -58,7 +58,8 @@ export async function init() {
   await loadTimetable();   // E5.3 : meta.timetable en mémoire AVANT les préférences (le programme de colles choisi y est validé)
   await loadPrefs();
   applyPrefsToShell();
-  initFocus(showFocusReturn);   // Mode Focus : sorties de l'app pendant le chrono
+  initFocus(showFocusReturn);
+  restoreFocusApps().then((back) => { if (!back) persistFocusApps(); });   // réinstallation : apps autorisées du Focus remises ; sinon copie de sécurité à jour   // Mode Focus : sorties de l'app pendant le chrono
   const joinDate = await initJoinDate();   // avant initSeed : distingue une nouvelle installation d'une installation existante
   await initSeed();
   await loadFlags();   // après la migration : meta.flags (moteur d'XP désactivé en v4)
