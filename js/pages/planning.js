@@ -5,16 +5,16 @@ import { todayKey, weekKey } from '../core/dates.js';
 
 import { iconHtml } from '../ui/icons.js';
 
-import { DAY_LABELS, DAY_OFF_KEEP, buildWeek, formatDuration, loadOverrides, removeOverride, saveOverride, toMin } from '../features/planning.js';
+import { DAY_LABELS, buildWeek, formatDuration, loadOverrides, removeOverride, saveOverride, toMin } from '../features/planning.js';
 
 import { addBtn, el, showToast } from '../ui/helpers.js';
 import { courses } from '../core/timetable.js';
 import { dayBar } from '../ui/day-bar.js';
 import { L } from '../features/labels.js';
-import { JOKER_TITLE, JOKERS_PER_WEEK, addDayOff, addJoker, dayOffChoices, dayOffEvents, dayOffQuota, nextDayOffKeep, isCurrentWeek, jokerChoices, jokerEvents, removeDayOff, removeJoker } from '../features/joker.js';
+import { JOKER_TITLE, JOKERS_PER_WEEK, addDayOff, addJoker, dayOffChoices, dayOffEvents, isCurrentWeek, jokerChoices, jokerEvents, removeDayOff, removeJoker } from '../features/joker.js';
 import { loadAll } from '../features/seed.js';
 
-import { getCaracSettings, recomputeCaracs, weekGoals } from '../features/caracs.js';
+import { dayGoalMinutes, getCaracSettings, recomputeCaracs, weekGoals } from '../features/caracs.js';
 import { weekGoalsFor } from '../features/work-goals.js';
 import { State } from '../core/state.js';
 import { echeanceForm, examMode, openEcheanceEditor, openEcheances } from './echeances.js';
@@ -144,7 +144,7 @@ async function buildPlanning(root, rerender) {
   for (const off of dayOffEvents(week)) {
     const od = week.days.find(d => d.date === off.date);
     root.appendChild(el('button', { type: 'button', class: 'pl-joker-note', onclick: () => openDayOff(week, rerender, off, goals) },
-      [el('span', { html: iconHtml('star') }), `${L.fullOff} · ${od.label.toLowerCase()} ${parseKey(od.date).getDate()} · ${Math.round((off.keep ?? DAY_OFF_KEEP) * 100)} %`]));
+      [el('span', { html: iconHtml('star') }), `${L.fullOff} · ${od.label.toLowerCase()} ${parseKey(od.date).getDate()} · 100 % en moins`]));
   }
 
   // Légende : le temps libre est calculé (jamais ajouté à la main), il n'y figure pas.
@@ -172,7 +172,7 @@ async function buildPlanning(root, rerender) {
   }
   root.appendChild(dayList(week.days[view.day], week.mode, (ev) => (ev.type === 'joker' ? openJoker(week, goals, rerender, ev) : ev.type === 'echeance' ? openExam(State.exams.find(x => x.id === ev.examId), rerender) : openEditor(ev, week, rerender))));
   root.appendChild(addBtn('Ajouter un créneau', () => openEditor(null, week, rerender), 'pl-add'));
-  if (week.monday >= mondayOf(today) && dayOffChoices(week).length) {   // jours off : semaine en cours ou à venir ; au-delà du quota, l'allègement diminue
+  if (week.monday >= mondayOf(today) && dayOffChoices(week).length) {   // jours off : vacances, révisions et semaine précédente, sans limite
     root.appendChild(el('button', { type: 'button', class: 'add-btn pl-add pl-joker-btn', onclick: () => openDayOff(week, rerender, null, goals) }, [el('span', { class: 'add-plus', html: iconHtml('star') }), ' ' + L.fullOffUse]));
   }
   if (isCurrentWeek(week.monday) && jokers.length < JOKERS_PER_WEEK && jokerChoices(week).length) {
@@ -197,7 +197,7 @@ async function openDayOff(week, rerender, ev = null, goals = {}) {
   if (ev) {
     const d = week.days.find(x => x.date === ev.date);
     body.append(
-      el('div', { class: 'pl-hint' }, `${d.label} ${parseKey(d.date).getDate()} · ${Math.round((ev.keep ?? DAY_OFF_KEEP) * 100)} % du temps libre compté.`),
+      el('div', { class: 'pl-hint' }, `${d.label} ${parseKey(d.date).getDate()} · aucun objectif ce jour-là.`),
       el('button', { class: 'btn full danger', onclick: async () => {
         try { await removeDayOff(ev); await loadAll(); close(); rerender(); showToast({ type: 'xp', title: L.fullOffRemoved, text: 'Objectifs recalculés.' }, 3000); } catch (e) { fail(e); }
       } }, L.fullOffRemove)
@@ -213,10 +213,10 @@ async function openDayOff(week, rerender, ev = null, goals = {}) {
       type: 'button', role: 'radio', class: 'pl-cat' + (d.date === pick ? ' on' : ''), 'aria-checked': String(d.date === pick),
       onclick: () => { pick = d.date; paint(); }
     }, `${d.label.slice(0, 3)} ${parseKey(d.date).getDate()}`)));
-    const d = choices.find(x => x.date === pick), keepNow = nextDayOffKeep(week), kept = Math.round(d.rawFreeMinutes * keepNow);
-    const less = d.rawFreeMinutes - kept;   // même information que pour la soirée off : temps de travail en moins, puis temps attendu
+    const d = choices.find(x => x.date === pick);
+    const less = dayGoalMinutes(cfg, d.rawGoalFree);   // travail attendu ce jour-là, entièrement retiré
     if (goals.dynamic) {
-      const after = Math.round(weekGoals(cfg, week.monday, Math.max(0, week.freeMinutes - less)).total);
+      const after = Math.round(weekGoals(cfg, week.monday, Math.max(0, week.goalFreeMinutes - d.rawGoalFree)).total);
       info.textContent = `Temps de travail −${formatDuration(less)} · attendu ${formatDuration(Math.round(goals.total))} → ${formatDuration(after)}`;
     } else info.textContent = `Temps de travail −${formatDuration(less)}`;
   };
@@ -270,7 +270,7 @@ async function openJoker(week, goals, rerender, ev = null) {
     }, `${day.label.slice(0, 3)} ${parseKey(day.date).getDate()} · ${formatDuration(eve.minutes)}`)));
     const eve = choices.find(c => c.day.date === pick).eve;
     if (goals.dynamic) {
-      const after = Math.round(weekGoals(cfg, week.monday, Math.max(0, week.freeMinutes - eve.minutes)).total);
+      const after = Math.round(weekGoals(cfg, week.monday, Math.max(0, week.goalFreeMinutes - Math.round(eve.minutes * (choices.find(c => c.day.date === pick).day.goalFactor || 1)))).total);
       info.textContent = `Temps de travail −${formatDuration(eve.minutes)} · attendu ${formatDuration(Math.round(goals.total))} → ${formatDuration(after)}`;
     } else info.textContent = `Temps de travail −${formatDuration(eve.minutes)}`;
   };

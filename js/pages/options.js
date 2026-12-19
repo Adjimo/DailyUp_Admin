@@ -11,7 +11,7 @@ import { loadAll } from '../features/seed.js';
 import { DEFAULT_HOURS, loadPrefs, prefsNow, savePrefs } from '../features/prefs.js';
 import { startOnboarding } from './onboarding.js';
 import { stopTimer } from '../features/timer.js';
-import { PROFILES, nativeAvailable, nativeRequest, nativePick, nativePlatform, nativeListApps, nativeStop } from '../features/focus.js';
+import { PROFILES, nativeAvailable, nativeRequest, nativePick, nativePlatform, nativeListApps, nativeStop, persistFocusApps } from '../features/focus.js';
 import { renderMySports } from './my-sports.js';
 import { renderMyFormation } from './my-formation.js';
 import { recomputeCaracs } from '../features/caracs.js';
@@ -134,7 +134,7 @@ export function renderOptions(root) {
           const box = el('input', { type: 'checkbox', style: 'width:22px; height:22px; accent-color:var(--accent);', onchange: async () => {
             const set = new Set(prefsNow().focus.allowed || []);
             if (box.checked) set.add(app.id); else set.delete(app.id);
-            await savePrefs({ focus: { ...prefsNow().focus, allowed: [...set] } }); upd();
+            await savePrefs({ focus: { ...prefsNow().focus, allowed: [...set] } }); persistFocusApps(); upd();
           } });
           box.checked = allowed.has(app.id);
           const node = el('label', { class: 'flex between', style: 'gap:10px; align-items:center; padding:12px 2px; border-bottom:1px solid var(--border);' }, [el('span', {}, app.name), box]);
