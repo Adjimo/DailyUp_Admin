@@ -186,9 +186,9 @@ export async function buildWeek(monday, overrides) {
   // `goalFactor` ramène ce temps à « temps libre équivalent » (× 100 / %), car tous les objectifs sont calculés en % du temps libre.
   const workPct = Math.max(1, Number((await (await import('./caracs.js')).getCaracSettings()).workPct) || 100);
   const ovs = overrides || await loadOverrides();
-  return withTimetableAt(monday, () => buildWeekSync(monday, ovs));   // E5.7a : la semaine se lit dans l'emploi du temps de son époque
+  return withTimetableAt(monday, () => buildWeekSync(monday, ovs, workPct));   // E5.7a : la semaine se lit dans l'emploi du temps de son époque
 }
-function buildWeekSync(monday, ovs) {
+function buildWeekSync(monday, ovs, workPct = 100) {
   const mode = weekMode(monday);
   const all = [...applyOverrides([...baseEvents(monday, mode), ...basePauses(monday)], monday, ovs), ...examEvents(monday)];
   for (const e of all) if (e.type === 'trajet') e.type = 'autre';   // catégorie « Trajet » supprimée : les anciens créneaux deviennent « Autre »
