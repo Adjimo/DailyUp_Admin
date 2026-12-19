@@ -4,7 +4,7 @@
 // et se met à jour automatiquement dès qu'une nouvelle version est déployée.
 // ============================================================================
 
-const VERSION = 'dailyup-v5-5-30';
+const VERSION = 'dailyup-v5-5-31';
 // Cache des bibliothèques externes (MapLibre, Chart.js, polices) : jamais supprimé lors d'une mise à jour
 // de l'app, pour que la carte et les graphiques marchent hors ligne dès la 1re ouverture en ligne.
 const CDN_CACHE = 'orion-cdn-v1';
@@ -36,6 +36,7 @@ const ASSETS = [
   './js/features/availability-edit.js',
   './js/features/availability-form.js',
   './js/features/backup.js',
+  './js/features/backup-parse.js',
   './js/features/calendar-form.js',
   './js/features/caracs.js',
   './js/features/competences.js',
