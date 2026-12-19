@@ -387,7 +387,7 @@ export const REMINDER_WINDOW_MIN = 90;   // rattrapage : on déclenche jusqu'à 
 
 export async function getReminders() {
   const v = (await dbGet('meta', 'reminders'))?.value || {};
-  const out = { mode: v.mode === 'auto' ? 'auto' : 'manual', lastFired: v.lastFired || {} };
+  const out = { mode: 'auto', lastFired: v.lastFired || {} };   // fin de travail et coucher : toujours calculés d'après les heures de CHAQUE jour (plus de réglage fixe)
   for (const k of Object.keys(REMINDER_DEFS)) out[k] = { on: !!v[k]?.on, time: v[k]?.time || REMINDER_DEFS[k].def };
   return out;
 }
@@ -399,14 +399,8 @@ const hm = (m) => { const x = ((Math.round(m) % 1440) + 1440) % 1440; return `${
 
 // Heure (minutes depuis minuit) d'un rappel pour le jour `dateKey`.
 export function reminderMinFor(kind, r, dateKey) {
-  if (r.mode === 'auto') {
-    if (kind === 'work') return Math.min(1439, workEndMinFor(dateKey));
-    return Math.min(1420, bedMinFor(dateKey) - SLEEP_LEAD_MIN);   // coucher après minuit : on prévient en fin de soirée
-  }
-  const c = r[kind];
-  // Sommeil à l'heure par défaut (jamais réglée) : 15 min avant le coucher choisi pour CE soir.
-  if (kind === 'sleep' && c.time === REMINDER_DEFS.sleep.def) return Math.min(1420, bedMinFor(dateKey) - SLEEP_LEAD_MIN);
-  return timeToMin(c.time);
+  if (kind === 'work') return Math.min(1439, workEndMinFor(dateKey));
+  return Math.min(1420, bedMinFor(dateKey) - SLEEP_LEAD_MIN);   // coucher après minuit : on prévient en fin de soirée
 }
 
 // Après l'inscription : heures fixes déduites du lundi (fin de travail ; coucher − 15 min). N'active rien.
@@ -498,6 +492,7 @@ export async function checkReminders() {
     if (!c.on || r.lastFired[kind] === today) continue;
     if (kind === 'work' && isRestDay(today)) continue;          // concours : pas de saisie de travail attendue
     const t = reminderMinFor(kind, r, today);
+    if (kind === 'work' && t <= 0) continue;   // aucun bloc de travail ce jour-là : pas de rappel (évitait un rappel à minuit)
     if (nowMin < t || nowMin > t + REMINDER_WINDOW_MIN) continue;
     r.lastFired[kind] = today; changed = true;
     if (kind === 'work') {
@@ -644,20 +639,14 @@ export async function renderRemindersCard(card) {
   const custom = await getCustomReminders();
   const perm = ('Notification' in window) ? Notification.permission : 'unsupported';
   const permTxt = perm === 'granted' ? 'Notifications autorisées' : perm === 'denied' ? 'Notifications bloquées sur cet appareil' : perm === 'unsupported' ? 'Notifications non disponibles ici' : 'Notifications non autorisées';
-  const auto = r.mode === 'auto';
   const today = todayKey();
-  const timeFor = (k) => hm(auto ? reminderMinFor(k, r, today) : timeToMin(r[k].time) );
+  const timeFor = (k) => hm(reminderMinFor(k, r, today));   // heure d'AUJOURD'HUI ; chaque jour a la sienne
   card.innerHTML = `
-    <div class="opt-seg rem-mode" role="group" aria-label="Mode des rappels">
-      <button type="button" class="btn ${auto ? 'primary' : ''}" data-mode="auto">Automatique</button>
-      <button type="button" class="btn ${auto ? '' : 'primary'}" data-mode="manual">Heure fixe</button>
-    </div>
-    <div class="mt-2"></div>
     <div class="rem-list">
       ${Object.keys(REMINDER_DEFS).map(k => `
         <div class="rg-row rem-row" data-kind="${k}">
-          <span class="rg-reason">${iconHtml(REMINDER_DEFS[k].icon)} ${REMINDER_DEFS[k].label}</span>
-          <input class="input rem-time" type="time" value="${timeFor(k)}" ${auto ? 'disabled' : ''} />
+          <span class="rg-reason">${iconHtml(REMINDER_DEFS[k].icon)} ${REMINDER_DEFS[k].label}<span class="rem-sub">Suit ton heure de chaque jour</span></span>
+          <input class="input rem-time" type="time" value="${timeFor(k)}" disabled />
           <input class="rem-on" type="checkbox" ${r[k].on ? 'checked' : ''} aria-label="Activer" />
         </div>`).join('')}
       ${custom.map(c => `
@@ -686,16 +675,6 @@ export async function renderRemindersCard(card) {
       ? 'Les notifications ne sont pas disponibles ici.'
       : 'Les notifications sont bloquées pour cette app. Autorise-les dans les réglages du téléphone, puis reviens ici.';
   };
-  card.querySelectorAll('.rem-mode [data-mode]').forEach(b => b.addEventListener('click', async () => {
-    const cur = await getReminders(); cur.mode = b.dataset.mode; cur.lastFired = {};
-    const toAuto = cur.mode === 'auto';
-    if (toAuto) { cur.work.on = true; cur.sleep.on = true; }   // « Automatique » suffit : plus de second bouton d'activation
-    await saveReminders(cur);
-    const st = toAuto && 'Notification' in window && Notification.permission === 'default' ? await askPermission() : null;
-    await renderRemindersCard(card);
-    if (st === 'denied') showHelp(st);
-    checkReminders().catch(() => {});
-  }));
   onAction(card.querySelector('#rem-perm'), async () => {
     const st = await askPermission();
     await renderRemindersCard(card);
@@ -706,7 +685,6 @@ export async function renderRemindersCard(card) {
     const save = async () => {
       const cur = await getReminders();
       cur[k].on = row.querySelector('.rem-on').checked;
-      if (cur.mode !== 'auto') cur[k].time = row.querySelector('.rem-time').value || REMINDER_DEFS[k].def;
       delete cur.lastFired[k];
       await saveReminders(cur);
       if (cur[k].on && 'Notification' in window && Notification.permission === 'default') {
