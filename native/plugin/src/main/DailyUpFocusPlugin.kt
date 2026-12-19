@@ -67,8 +67,8 @@ class DailyUpFocusPlugin : Plugin() {
                 while (c.moveToNext()) { try { cr.delete(android.content.ContentUris.withAppendedId(base, c.getLong(0)), null, null) } catch (e: Exception) { } }
             }
             val v = android.content.ContentValues()
-            v.put(android.provider.MediaStore.Downloads.DISPLAY_NAME, appsFile + ".json")
-            v.put(android.provider.MediaStore.Downloads.MIME_TYPE, "application/json")
+            v.put(android.provider.MediaStore.Downloads.DISPLAY_NAME, appsFile + ".dat")   // pas .json : ce fichier ne doit jamais être pris pour une sauvegarde dans le sélecteur d'import
+            v.put(android.provider.MediaStore.Downloads.MIME_TYPE, "application/octet-stream")
             v.put(android.provider.MediaStore.Downloads.RELATIVE_PATH, android.os.Environment.DIRECTORY_DOWNLOADS)
             val uri = cr.insert(base, v)
             if (uri == null) { call.resolve(); return }
