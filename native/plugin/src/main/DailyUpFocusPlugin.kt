@@ -51,6 +51,47 @@ class DailyUpFocusPlugin : Plugin() {
         val allowed = mutableSetOf<String>(); call.getArray("allowed")?.toList<String>()?.let { allowed.addAll(it) }
         FocusState.setTheme(context, call.getObject("theme")); FocusState.set(context, true, allowed); call.resolve()
     }
+    // Mémoire des apps autorisées du Focus, gardée HORS de l'app (Téléchargements) : elle survit à une désinstallation (Android 10+ ; à vérifier selon l'appareil).
+    private val appsFile = "DailyUp-focus-apps"
+    @PluginMethod fun persistAllowed(call: PluginCall) {
+        if (android.os.Build.VERSION.SDK_INT < 29) { call.resolve(); return }
+        try {
+            val arr = call.getArray("packages")
+            val o = org.json.JSONObject(); val list = org.json.JSONArray()
+            if (arr != null) for (i in 0 until arr.length()) list.put(arr.getString(i))
+            o.put("apps", list)
+            val cr = context.contentResolver
+            val base = android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI
+            // un seul fichier : on retire les précédents (ceux que cette installation peut modifier)
+            cr.query(base, arrayOf(android.provider.MediaStore.Downloads._ID), android.provider.MediaStore.Downloads.DISPLAY_NAME + " LIKE ?", arrayOf(appsFile + "%"), null)?.use { c ->
+                while (c.moveToNext()) { try { cr.delete(android.content.ContentUris.withAppendedId(base, c.getLong(0)), null, null) } catch (e: Exception) { } }
+            }
+            val v = android.content.ContentValues()
+            v.put(android.provider.MediaStore.Downloads.DISPLAY_NAME, appsFile + ".json")
+            v.put(android.provider.MediaStore.Downloads.MIME_TYPE, "application/json")
+            v.put(android.provider.MediaStore.Downloads.RELATIVE_PATH, android.os.Environment.DIRECTORY_DOWNLOADS)
+            val uri = cr.insert(base, v)
+            if (uri == null) { call.resolve(); return }
+            cr.openOutputStream(uri)?.use { it.write(o.toString().toByteArray(Charsets.UTF_8)) }
+            call.resolve()
+        } catch (e: Exception) { call.resolve() }   // best effort : jamais bloquant
+    }
+    @PluginMethod fun restoreAllowed(call: PluginCall) {
+        val out = JSArray()
+        try {
+            if (android.os.Build.VERSION.SDK_INT >= 29) {
+                val cr = context.contentResolver
+                val base = android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI
+                var id = -1L
+                cr.query(base, arrayOf(android.provider.MediaStore.Downloads._ID), android.provider.MediaStore.Downloads.DISPLAY_NAME + " LIKE ?", arrayOf(appsFile + "%"), android.provider.MediaStore.Downloads.DATE_MODIFIED + " DESC")?.use { c -> if (c.moveToFirst()) id = c.getLong(0) }
+                if (id >= 0) {
+                    val txt = cr.openInputStream(android.content.ContentUris.withAppendedId(base, id))?.use { it.readBytes().toString(Charsets.UTF_8) }
+                    if (txt != null) { val a = org.json.JSONObject(txt).optJSONArray("apps"); if (a != null) for (i in 0 until a.length()) out.put(a.getString(i)) }
+                }
+            }
+        } catch (e: Exception) { }
+        call.resolve(JSObject().put("packages", out))
+    }
     // Export de données : enregistre le fichier dans le dossier Téléchargements du téléphone (Android 10+ : aucune permission nécessaire).
     @PluginMethod fun saveToDownloads(call: PluginCall) {
         val text = call.getString("text")
