@@ -51,6 +51,25 @@ class DailyUpFocusPlugin : Plugin() {
         val allowed = mutableSetOf<String>(); call.getArray("allowed")?.toList<String>()?.let { allowed.addAll(it) }
         FocusState.setTheme(context, call.getObject("theme")); FocusState.set(context, true, allowed); call.resolve()
     }
+    // Export de données : enregistre le fichier dans le dossier Téléchargements du téléphone (Android 10+ : aucune permission nécessaire).
+    @PluginMethod fun saveToDownloads(call: PluginCall) {
+        val text = call.getString("text")
+        if (text == null) { call.reject("empty"); return }
+        if (android.os.Build.VERSION.SDK_INT < 29) { call.reject("old-android"); return }
+        try {
+            val name = (call.getString("name") ?: "dailyup-backup.json").replace(Regex("[^A-Za-z0-9._-]"), "_")
+            val values = android.content.ContentValues()
+            values.put(android.provider.MediaStore.Downloads.DISPLAY_NAME, name)
+            values.put(android.provider.MediaStore.Downloads.MIME_TYPE, "application/json")
+            values.put(android.provider.MediaStore.Downloads.RELATIVE_PATH, android.os.Environment.DIRECTORY_DOWNLOADS)
+            val uri = context.contentResolver.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+            if (uri == null) { call.reject("insert"); return }
+            val out = context.contentResolver.openOutputStream(uri)
+            if (out == null) { call.reject("stream"); return }
+            out.use { it.write(text.toByteArray(Charsets.UTF_8)) }
+            call.resolve(JSObject().put("path", "Téléchargements/" + name))
+        } catch (e: Exception) { call.reject(e.message ?: "save") }
+    }
     // Export de données : écrit le fichier dans le cache de l'app puis ouvre le menu de partage du téléphone (Enregistrer dans Fichiers / Drive, envoyer…).
     @PluginMethod fun shareFile(call: PluginCall) {
         val text = call.getString("text")
