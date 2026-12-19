@@ -77,7 +77,12 @@ async function saveTextFile(name, text) {
   let why = '';
   const OWN = nativePlugin('DailyUpFocus');   // notre propre plugin natif (déjà utilisé par le mode Focus) : écrit le fichier et ouvre le partage
   if (OWN) {
-    try { await OWN.shareFile({ name, text }); return true; }
+    try {   // 1) enregistrement direct dans Téléchargements du téléphone
+      const r = await OWN.saveToDownloads({ name, text });
+      showToast({ type: 'xp', title: 'Sauvegarde enregistrée', text: r?.path || 'Dossier Téléchargements' }, 5000);
+      return true;
+    } catch (e) { why = 'téléchargements : ' + String(e?.message || e); console.warn('export téléchargements', e); }
+    try { await OWN.shareFile({ name, text }); return true; }   // 2) repli : menu de partage
     catch (e) { if (isCancel(e)) return true; why = 'partage : ' + String(e?.message || e); console.warn('export DailyUpFocus', e); }
   }
   const FS = nativePlugin('Filesystem'), SH = nativePlugin('Share');
