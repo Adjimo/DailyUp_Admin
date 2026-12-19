@@ -211,9 +211,8 @@ async function runOnboarding() {
           onclick: () => { picked = r; ok.disabled = false; state.textContent = `Région choisie : ${r.label} (zone ${r.zoneLetter}). Valide, ou touche-en une autre.`; mark(); }
         }, [el('div', { class: 'pl-body' }, [el('div', { class: 'pl-title' }, r.label), el('div', { class: 'pl-meta' }, r.hint)]), el('span', { class: 'pl-meta' }, `Zone ${r.zoneLetter}`)])));
       }).catch(() => { list.replaceChildren(el('div', { class: 'pl-hint' }, 'Les régions ne se sont pas chargées : tu pourras choisir ton calendrier plus tard dans Planning.')); });
-      const other = el('button', { type: 'button', class: 'btn full', 'data-ob-calendar': '1', onclick: () => import('./calendar-choice.js').then(m => m.openCalendarChoice((saved) => { if (saved) next(); }, { backCloses: true })) }, 'Autre calendrier (semestres, dates libres)');
       const skip = nextButton(true); skip.classList.replace('primary', 'ghost'); skip.textContent = 'Passer';
-      return el('div', {}, [state, list, say, el('div', { class: 'ob-actions' }, [ok, skip]), other]);
+      return el('div', {}, [state, list, say, el('div', { class: 'ob-actions' }, [ok, skip])]);
     }
     if (pg.type === 'formation') {
       const btn = nextButton(formationReady(choice));
