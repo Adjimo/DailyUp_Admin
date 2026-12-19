@@ -6,10 +6,7 @@ import { addDays, dayInfo, edtEnd, edtStart, mondayOf, parseKey, periodOf, weekM
 import { colleProgramNow, endMinFor, periodBlocksFor, prefsNow } from './prefs.js';
 import { colleSlotFor, colleTitleFor, courseActiveOn, courses, dayRules, dsAt, dsConfig, weekIndexOf, withTimetableAt } from '../core/timetable.js';   // E5.3 : emploi du temps en données (meta.timetable)
 
-// Part du temps libre qui reste comptée un jour off (0,35 = objectif du jour réduit de 65 %, donc malus bien plus faible qu'un jour normal).
-export const DAY_OFF_KEEP = 0.35;
-// Jours off en plus du quota de la semaine : le 1er supplémentaire compte 50 % du temps libre, puis +15 points par jour (plafond 95 %) : plus on en pose, moins l'allègement est fort.
-export const EXTRA_OFF_KEEP_START = 0.5, EXTRA_OFF_KEEP_STEP = 0.15, EXTRA_OFF_KEEP_MAX = 0.95;
+export const DAY_OFF_KEEP = 0;   // jour off : 100 % du travail en moins (plus aucun objectif ce jour-là)
 export const DAY_LABELS = ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi', 'Dimanche'];
 // Fenêtre de la journée dans laquelle on calcule le temps libre.
 const ALLEGE_SUBJECTS = ['maths', 'physique', 'tp-physique'];
@@ -185,6 +182,9 @@ function freeBlocks(events, pauses, libres, dayIndex, custom) {
 
 // Semaine complète : 7 jours, événements triés, temps libre (« travail personnel »).
 export async function buildWeek(monday, overrides) {
+  // Pendant les vacances et les révisions, l'objectif = 100 % du temps de travail fixé dans l'emploi du temps (chaque jour, pour la régularité) :
+  // `goalFactor` ramène ce temps à « temps libre équivalent » (× 100 / %), car tous les objectifs sont calculés en % du temps libre.
+  const workPct = Math.max(1, Number((await (await import('./caracs.js')).getCaracSettings()).workPct) || 100);
   const ovs = overrides || await loadOverrides();
   return withTimetableAt(monday, () => buildWeekSync(monday, ovs));   // E5.7a : la semaine se lit dans l'emploi du temps de son époque
 }
@@ -209,13 +209,15 @@ function buildWeekSync(monday, ovs) {
       free = freeBlocks(events, pauses, libres, i, { work: bl.filter(b => b.kind === 'work').map(mm), pauses: bl.filter(b => b.kind === 'pause').map(mm) });
     } else free = freeBlocks(events, pauses, libres, i);
     const rawFree = free.reduce((s, b) => s + toMin(b.end) - toMin(b.start), 0);
-    // Jour off : le temps libre compté (donc l'objectif du jour et de la semaine) est réduit à DAY_OFF_KEEP, sans tomber à 0 : pénalité plus faible, pas supprimée.
-    days.push({ date, index: i, label: DAY_LABELS[i], info: dayInfo(date), period, events, free, pauses, dayOff, rawFreeMinutes: rawFree, freeMinutes: dayOff ? Math.round(rawFree * (dayOff.keep ?? DAY_OFF_KEEP)) : rawFree });
+    // Jour off : aucun temps de travail compté (objectif du jour = 0). Vacances / révisions : objectif = 100 % du temps de travail du jour.
+    const goalFactor = period?.kind === 'simple' ? 100 / workPct : 1, rawGoalFree = Math.round(rawFree * goalFactor);
+    days.push({ date, index: i, label: DAY_LABELS[i], info: dayInfo(date), period, events, free, pauses, dayOff, rawFreeMinutes: rawFree, freeMinutes: dayOff ? 0 : rawFree, goalFactor, rawGoalFree, goalFreeMinutes: dayOff ? 0 : rawGoalFree });
   }
   return {
     monday, mode, index: weekIndexOf(monday), days,
     unscheduled: all.filter(e => !e.date || !e.start),
-    freeMinutes: days.reduce((s, d) => s + d.freeMinutes, 0)
+    freeMinutes: days.reduce((s, d) => s + d.freeMinutes, 0),
+    goalFreeMinutes: days.reduce((s, d) => s + d.goalFreeMinutes, 0)   // base des objectifs (voir goalFactor)
   };
 }
 

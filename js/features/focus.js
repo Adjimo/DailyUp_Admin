@@ -3,7 +3,7 @@
 // c'est un blocage « souple » (conscience + statistiques). Le blocage natif (iOS Screen Time / Android) exige une app
 // native (Capacitor) : voir PROMPT_SUIVANT_FOCUS.md. Données : meta.focusSession, uniquement dans l'appareil.
 import { dbGet, dbPut } from '../core/db.js';
-import { prefsNow } from './prefs.js';
+import { prefsNow, savePrefs } from './prefs.js';
 
 const KEY = 'focusSession', MIN_AWAY = 5;   // une sortie de moins de 5 s (notification, geste) n'est pas comptée
 export const FOCUS_DEFAULTS = { on: false, awake: true, remind: true, profile: 'moderate', strict: false, allowed: [] };
@@ -22,7 +22,22 @@ export const nativePlatform = () => (plugin() ? window.Capacitor.getPlatform?.()
 // Apps toujours autorisées (non retirables) ; le reste est bloqué par défaut. `allowed` = exceptions choisies par l'utilisateur.
 export const ALWAYS_ALLOWED = ['phone', 'messages', 'maps', 'music', 'emergency'];
 // Permission (service d'accessibilité Android / autorisation Screen Time iOS) : demandée seulement quand l'utilisateur active « Bloquer les autres apps ».
-export async function nativeRequest() { try { return !!(await plugin()?.requestPermission())?.granted; } catch { return false; } }
+export async function nativeRequest() { try { const ok = !!(await plugin()?.requestPermission())?.granted; if (ok) await restoreFocusApps(); return ok; } catch { return false; } }
+// Mémoire des apps autorisées : copie hors de l'app (Android), remise automatiquement après une réinstallation (liste vide) dès que l'app est relancée / le blocage autorisé.
+export async function persistFocusApps() { try { await plugin()?.persistAllowed?.({ packages: focusCfg().allowed || [] }); } catch {} }
+export async function restoreFocusApps() {
+  try {
+    const p = plugin();
+    if (!p?.restoreAllowed || nativePlatform() !== 'android' || (focusCfg().allowed || []).length) return false;
+    const saved = (await p.restoreAllowed())?.packages || [];
+    if (!saved.length) return false;
+    const installed = new Set((await nativeListApps()).map(a => a.id));
+    const keep = installed.size ? saved.filter(id => installed.has(id)) : saved;   // on ne remet que les apps présentes sur le téléphone
+    if (!keep.length) return false;
+    await savePrefs({ focus: { ...prefsNow().focus, allowed: keep } });
+    return true;
+  } catch { return false; }
+}
 export const nativePick = async () => { try { return await plugin()?.pickApps?.(); } catch { return null; } };   // iOS : sélecteur système des apps autorisées
 export const nativeListApps = async () => { try { return (await plugin()?.listApps?.())?.apps || []; } catch { return []; } };   // Android
 export const nativePause = async (minutes = 5) => { try { await plugin()?.emergencyPause({ minutes }); return true; } catch { return false; } };

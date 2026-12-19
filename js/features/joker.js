@@ -2,13 +2,13 @@
 // La soirée disparaît du temps libre du jour ; objectifs du jour et de la semaine (temps libre × %) sont donc recalculés,
 // ainsi que les quêtes de travail et les caractéristiques. Stocké comme un créneau de planning de type « joker »
 // (planOverrides, portée « cette semaine »), donc le planning, les objectifs et les malus le voient sans code en plus.
-import { addDays, getCalendar, mondayOf } from '../core/calendar.js';
+import { addDays, mondayOf, periodOf } from '../core/calendar.js';
 import { dbGet } from '../core/db.js';
 import { todayKey, weekKey } from '../core/dates.js';
 import { awardXp, removeXp } from '../core/xp.js';
 import { recomputeCaracs } from './caracs.js';
 import { PENALTIES_START, arePenaltiesActive, dailyWorkMalusXp } from './penalties.js';
-import { DAY_OFF_KEEP, EXTRA_OFF_KEEP_MAX, EXTRA_OFF_KEEP_START, EXTRA_OFF_KEEP_STEP, fromMin, removeOverride, saveOverride, toMin } from './planning.js';
+import { fromMin, removeOverride, saveOverride, toMin } from './planning.js';
 import { recomputeAutoQuests } from './quests.js';
 import { dailyGoalHours } from './work-goals.js';
 
@@ -20,35 +20,23 @@ const EVENING_FROM = 19 * 60;   // la soirée de travail commence au plus tôt �
 export const jokerEvents = (week) => week.days.flatMap(d => d.events).filter(e => e.type === 'joker');
 
 // ── Jours off (en plus de la soirée off) ─────────────────────────────────────
-// Réservés aux semaines de vacances et aux 2 semaines qui les précèdent. Un jour off n'est pas un jour sans objectif :
-// le temps libre compté du jour est réduit à DAY_OFF_KEEP (planning.js), donc l'objectif et le malus sont plus faibles, pas supprimés.
+// Au choix de la personne, sans limite de nombre. Proposés seulement pendant les vacances et les périodes de révision, ainsi que la semaine qui les précède.
+// Un jour off retire 100 % du travail du jour (objectif = 0, donc aucun malus) : le temps libre et l'objectif du jour sont comptés à 0 (planning.js).
 // Stocké comme un créneau de planning de type « dayoff » (planOverrides, portée « cette semaine »).
-export const DAYS_OFF_BEFORE_VACATION = 1;   // par semaine, pour chacune des 2 semaines qui précèdent des vacances
-export const DAYS_OFF_IN_VACATION = 2;       // par semaine de vacances
-export const WEEKS_BEFORE_VACATION = 2;
 export const dayOffEvents = (week) => week.days.map(d => d.dayOff).filter(Boolean);
 
-// Nombre de jours off permis cette semaine (0 = semaine ordinaire) et raison affichée.
-export function dayOffQuota(week) {
-  const vacs = getCalendar().periods.filter(p => p.type === 'vacation');
-  const days = week.days.map(d => d.date);
-  if (vacs.some(v => days.some(k => k >= v.from && k <= v.to))) return { n: DAYS_OFF_IN_VACATION, why: 'vacances' };
-  for (const v of vacs) {
-    const first = mondayOf(v.from);
-    if (week.monday < first && week.monday >= addDays(first, -7 * WEEKS_BEFORE_VACATION)) return { n: DAYS_OFF_BEFORE_VACATION, why: 'avant les vacances' };
-  }
-  return { n: 0, why: '' };
-}
-
-// Part du temps libre comptée pour le PROCHAIN jour off de la semaine : DAY_OFF_KEEP dans le quota, puis 50 %, 65 %, 80 %… (plafond 95 %) au-delà.
-// Fixée à la pose (fields.keep) : retirer un jour off ne change pas les autres.
-export function nextDayOffKeep(week) {
-  const n = dayOffEvents(week).length, q = dayOffQuota(week).n;
-  return n < q ? DAY_OFF_KEEP : Math.min(EXTRA_OFF_KEEP_MAX, EXTRA_OFF_KEEP_START + EXTRA_OFF_KEEP_STEP * (n - q));
+// Fenêtre où les jours off sont proposés : « vacances » / « révisions » (semaine dans la période) ou « avant … » (semaine juste avant). Sinon null.
+export function dayOffWindow(week) {
+  const inside = week.days.map(d => d.period).find(p => p?.kind === 'simple');
+  if (inside) return { why: inside.label.startsWith('Vacances') ? 'vacances' : 'révisions' };
+  const next = [0, 1, 2, 3, 4, 5, 6].map(i => periodOf(addDays(week.monday, 7 + i))).find(p => p?.kind === 'simple');
+  if (next) return { why: next.label.startsWith('Vacances') ? 'avant les vacances' : 'avant les révisions' };
+  return null;
 }
 
 // Jours où un jour off peut être posé : pas de concours, pas déjà off, pas de soirée off ce jour-là, du temps libre à alléger.
 export function dayOffChoices(week) {
+  if (!dayOffWindow(week)) return [];
   const withJoker = new Set(jokerEvents(week).map(e => e.date));
   return week.days.filter(d => d.period?.kind !== 'rest' && !d.dayOff && !withJoker.has(d.date) && d.rawFreeMinutes >= 30);
 }
@@ -104,10 +92,9 @@ export async function removeJoker(ev) {
 export async function addDayOff(week, date) {
   const day = week.days.find(d => d.date === date);
   if (!day || !dayOffChoices(week).some(d => d.date === date)) throw new Error('Ce jour ne peut pas être un jour off.');
-  const keep = nextDayOffKeep(week);   // au-delà du quota : permis, mais l'allègement diminue
   await withRecalc(date, () => saveOverride({
     id: `do-${Date.now()}`, scope: 'week', weekKey: week.monday, op: 'add',
-    fields: { type: 'dayoff', date, start: '00:00', end: '23:59', title: L.fullOffTitle, keep }, createdAt: new Date().toISOString()
+    fields: { type: 'dayoff', date, start: '00:00', end: '23:59', title: L.fullOffTitle }, createdAt: new Date().toISOString()
   }));
 }
 

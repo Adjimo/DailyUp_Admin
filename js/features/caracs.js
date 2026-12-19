@@ -168,7 +168,7 @@ async function loadRaw(cfg) {
   // Temps libre (planning) de chaque semaine depuis dynamicFrom jusqu'à la semaine en cours : sert aux objectifs de la semaine.
   const freeByWeek = {};
   const ovs = await loadOverrides(), last = mondayOf(keyOf(new Date()));
-  for (let m = mondayOf(cfg.dynamicFrom); m <= last; m = addDays(m, 7)) freeByWeek[m] = (await buildWeek(m, ovs)).freeMinutes;
+  for (let m = mondayOf(cfg.dynamicFrom); m <= last; m = addDays(m, 7)) freeByWeek[m] = (await buildWeek(m, ovs)).goalFreeMinutes;
   const sportPlans = await loadSportPlans();                    // E4.2 : lecture seule de meta.sportPlans ({} tant qu'aucun plan n'est écrit)
   return { acts: acts.filter(isRunActivity), actsAll: acts, sportPlans, logs, comps, quests, sleep, runsGoals, excuses, todo, freeByWeek, model: await syncModel() };
 }

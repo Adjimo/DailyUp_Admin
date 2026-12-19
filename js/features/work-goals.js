@@ -26,13 +26,13 @@ export async function dailyGoalHours(dateKey, ctx = null) {
   ctx = ctx || await makeGoalCtx();
   if (dateKey < ctx.cfg.dynamicFrom) return ctx.sched.find(x => x.id === DAY_IDS[parseKey(dateKey).getDay()])?.workHours || 0;
   const day = (await weekOf(ctx, mondayOf(dateKey))).days.find(d => d.date === dateKey);
-  return day ? dayGoalMinutes(ctx.cfg, day.freeMinutes) / 60 : 0;
+  return day ? dayGoalMinutes(ctx.cfg, day.goalFreeMinutes) / 60 : 0;
 }
 
 // Objectifs d'une semaine (minutes) : { math, phys, si, verb, langues, francais, total, dynamic, freeMinutes }.
 export async function weekGoalsFor(monday, ctx = null) {
   ctx = ctx || await makeGoalCtx();
-  const free = monday >= ctx.cfg.dynamicFrom ? (await weekOf(ctx, monday)).freeMinutes : null;
+  const free = monday >= ctx.cfg.dynamicFrom ? (await weekOf(ctx, monday)).goalFreeMinutes : null;
   return { ...weekGoals(ctx.cfg, monday, free, ctx.model), freeMinutes: free };
 }
 
