@@ -20,6 +20,7 @@ import { bedLabelFor, bedMinFor, prefsNow } from './prefs.js';
 import { DAY_LABELS, workEndMinFor } from './planning.js';
 import { isRestDay } from '../core/calendar.js';
 import { askConfirm } from '../ui/sheet.js';
+import { BACKUP_STORES, parseBackup, readFileText } from './backup-parse.js';
 
 // Construit le snapshot complet de l'app (utilisé par export et backup auto).
 // `backups` lui-même est volontairement EXCLU pour éviter la récursion.
@@ -155,23 +156,25 @@ export async function downloadAutoBackup(date) {
 }
 
 export async function onImportFile(e) {
-  const file = e.target.files?.[0];
+  const input = e.target;
+  const file = input.files?.[0];
   if (!file) return;
-  if (!(await askConfirm({ title: 'Remplacer tes données ?', text: 'Importer va REMPLACER toutes tes données actuelles.', confirmLabel: 'Importer' }))) { try { e.target.value = ''; } catch { /* sans conséquence */ } return; }
+  const reset = () => { try { input.value = ''; } catch { /* sans conséquence */ } };   // sans ça, re-choisir le même fichier après une erreur ne déclenche plus rien
   try {
-    const text = await file.text();
-    const data = JSON.parse(text);
-    if (!data.version) throw new Error('Fichier invalide');
-    for (const store of ['profile', 'quests', 'completions', 'activities', 'workLog', 'exams', 'schedule', 'records', 'meta', 'planOverrides', 'planTodo', 'caracHistory']) {
+    // 1) Lire et contrôler AVANT toute question et tout effacement : un mauvais fichier ne touche à rien.
+    const res = parseBackup(await readFileText(file));
+    if (!res.ok) { showToast({ type: 'err', title: 'Import impossible', text: res.message }, 6000); return; }
+    if (!(await askConfirm({ title: 'Remplacer tes données ?', text: 'Importer va REMPLACER toutes tes données actuelles.', confirmLabel: 'Importer' }))) return;
+    // 2) Remplacer.
+    for (const store of Object.keys(BACKUP_STORES)) {
       await dbClear(store);
-      const items = data[store] || [];
-      for (const it of items) await dbPut(store, it);
+      for (const it of res.data[store] || []) await dbPut(store, it);
     }
     showToast({ type: 'xp', icon: 'check', title: 'Importé', text: 'Rechargement…' }, 1500);
     setTimeout(() => location.reload(), 1500);
   } catch (err) {
-    showToast({ type: 'err', title: 'Erreur', text: err.message }, 4000);
-  }
+    showToast({ type: 'err', title: 'Erreur', text: String(err?.message || err) }, 6000);
+  } finally { reset(); }
 }
 
 // BILAN DE FIN DE SEMAINE
