@@ -187,12 +187,27 @@ async function runOnboarding() {
       upd();
       return el('div', {}, [out, input, est, el('div', { class: 'ob-actions' }, [el('button', { class: 'btn primary', onclick: next }, 'Suivant')])]);
     }
-    if (pg.type === 'calendar') {   // E7 L3 : la page ouvre l'écran « Calendrier » existant (une seule écriture, par lui) ; on peut passer sans choisir
-      const state = el('div', { class: 'pl-hint', 'data-ob-calendar-state': '1' }, 'Sans choix, un calendrier par défaut est utilisé.');
-      const done = (saved) => { if (saved) next(); };   // choix enregistré : la fenêtre se ferme et on passe à la suite   // appelé par l'écran « Calendrier » seulement après une écriture réussie
+    if (pg.type === 'calendar') {   // la région se choisit directement dans la page (plus de fenêtre) : un appui = calendrier enregistré, puis étape suivante
+      const state = el('div', { class: 'pl-hint', 'data-ob-calendar-state': '1' }, 'Touche ta région : le calendrier est enregistré tout de suite. Sans choix, un calendrier par défaut est utilisé.');
       const skip = nextButton(true); skip.classList.replace('primary', 'ghost');
       if (preview) return el('div', {}, [el('div', { class: 'pl-hint' }, 'Aperçu : ton calendrier n’est pas modifié.'), el('div', { class: 'ob-actions' }, [nextButton(true)])]);
-      return el('div', {}, [state, el('button', { type: 'button', class: 'btn full ob-big-btn primary', 'data-ob-calendar': '1', onclick: () => import('./calendar-choice.js').then(m => m.openCalendarChoice(done)) }, 'Choisir mon calendrier'), el('div', { class: 'ob-actions' }, [skip])]);
+      const list = el('div', { class: 'pl-list' });
+      const say = el('div', { class: 'pl-note tt-msg tt-err', role: 'alert', hidden: 'hidden' });
+      let busy = false;
+      Promise.all([import('../features/calendar-form.js'), import('../core/calendar-load.js')]).then(([cf, cl]) => {
+        list.replaceChildren(...cf.regionChoices().map((r) => el('button', {
+          type: 'button', class: 'pl-card pl-tap cal-zone', 'data-cal-region': r.id, 'data-cal-zone': r.zone,
+          onclick: async () => {
+            if (busy) return; busy = true; say.hidden = true;
+            let msg = '';
+            try { msg = cf.applyMessage(await cl.applyCalendarPreset(r.zone, cf.formToOptions(r.zone, {}), { force: true })); } catch (e) { msg = 'Calendrier non enregistré. Réessaie.'; }
+            if (msg) { busy = false; say.textContent = msg; say.hidden = false; return; }
+            next();
+          }
+        }, [el('div', { class: 'pl-body' }, [el('div', { class: 'pl-title' }, r.label), el('div', { class: 'pl-meta' }, r.hint)]), el('span', { class: 'pl-meta' }, `Zone ${r.zoneLetter}`)])));
+      }).catch(() => { list.replaceChildren(el('div', { class: 'pl-hint' }, 'Les régions ne se sont pas chargées : tu pourras choisir ton calendrier plus tard dans Planning.')); });
+      const other = el('button', { type: 'button', class: 'btn full', 'data-ob-calendar': '1', onclick: () => import('./calendar-choice.js').then(m => m.openCalendarChoice((saved) => { if (saved) next(); }, { backCloses: true })) }, 'Autre calendrier (semestres, dates libres)');
+      return el('div', {}, [state, list, say, other, el('div', { class: 'ob-actions' }, [skip])]);
     }
     if (pg.type === 'formation') {
       const btn = nextButton(formationReady(choice));
