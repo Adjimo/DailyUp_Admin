@@ -17,7 +17,7 @@ class BlockActivity : Activity() {
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
         val bg = FocusState.color(this, "bg", "#121212"); val fg = FocusState.color(this, "text", "#ECE8E1")
-        val dim = FocusState.color(this, "dim", "#B8B2A7"); val accent = FocusState.color(this, "accent", "#C8814A")
+        val dim = FocusState.color(this, "dim", "#B8B2A7"); val accent = FocusState.color(this, "accent", "#C8906A")
         fun light(x: Int) = (Color.red(x) * 299 + Color.green(x) * 587 + Color.blue(x) * 114) / 1000 > 140
         val d = resources.displayMetrics.density
         fun dp(n: Int) = (n * d).toInt()
