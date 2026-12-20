@@ -1,5 +1,6 @@
 // Formulaire d'ajout / modification / suppression d'un cours (E5.6d-2), posé dans la fenêtre « Emploi du temps ».
 // Les valeurs saisies sont posées en `value` ou en nœuds texte, jamais en HTML. Les écritures passent TOUTES par features/timetable-edit.js (validation unique, une écriture, refus sans écriture).
+import { timeField } from '../ui/time-field.js';
 import { el, addBtn } from '../ui/helpers.js';
 import { addCourseAndSave, updateCourseAndSave, removeCourseAndSave, todayNow } from '../features/timetable-edit.js';
 import { DAY_NAMES } from '../features/timetable-view.js';
@@ -16,7 +17,7 @@ export const addCourseButton = (onclick) => { const b = addBtn('Ajouter un cours
 export function courseForm({ course = null, day = 1, subjects = [], onDone, onCancel, today = todayNow() } = {}) {
   const v = courseFields(course, day, today);
   const sel = el('select', { 'aria-label': 'Jour' }, DAY_NAMES.map((n, i) => el('option', { value: String(i + 1), ...(v.day === i + 1 ? { selected: 'selected' } : {}) }, n)));
-  const inStart = el('input', { type: 'time', value: v.start, 'aria-label': 'Début' }), inEnd = el('input', { type: 'time', value: v.end, 'aria-label': 'Fin' });
+  const inStart = timeField(v.start, 'Début'), inEnd = timeField(v.end, 'Fin');
   const inTitle = el('input', { type: 'text', maxlength: String(MAX_TEXT), value: v.title, placeholder: 'Ex. Cours de maths' });
   const listId = 'tt-subj-' + Math.random().toString(36).slice(2, 8);
   const inSubj = el('input', { type: 'text', maxlength: String(MAX_TEXT), value: v.subj, list: listId, placeholder: 'Ex. Maths' });

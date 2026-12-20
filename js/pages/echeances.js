@@ -1,5 +1,6 @@
 // Échéances (concours, partiels, examens…) : liste modifiable depuis l'Accueil et le Planning.
 // Stockées dans le store `exams` ; les concours d'origine (id « exam-… ») se désactivent mais ne s'effacent pas.
+import { timeField } from '../ui/time-field.js';
 import { dbDelete, dbPut } from '../core/db.js';
 import { State } from '../core/state.js';
 import { formatDate } from '../core/dates.js';
@@ -84,8 +85,8 @@ export function echeanceForm(exam, defaults = {}) {
   const inName = el('input', { type: 'text', value: cur.name || defaults.name || '', placeholder: 'Ex. Partiel de maths' });
   const inDate = el('input', { type: 'date', value: cur.date || defaults.date || '' });
   const inEndDate = el('input', { type: 'date', value: cur.endDate || '' });
-  const inStart = el('input', { type: 'time', value: cur.start || '' });
-  const inEnd = el('input', { type: 'time', value: cur.end || '' });
+  const inStart = timeField(cur.start || '', 'Début');
+  const inEnd = timeField(cur.end || '', 'Fin');
   const inDur = el('input', { type: 'number', min: '5', step: '5', inputmode: 'numeric', placeholder: 'min', value: cur.start && cur.end ? String(toMin(cur.end) - toMin(cur.start)) : '' });
   const kinds = el('div', { class: 'pl-cats', role: 'radiogroup', 'aria-label': 'Type' }, KINDS.map(([ic, label, k]) => el('button', {
     type: 'button', role: 'radio', 'data-k': k, class: 'pl-cat' + (k === kind ? ' on' : ''), 'aria-checked': String(k === kind),
@@ -115,7 +116,7 @@ export function echeanceForm(exam, defaults = {}) {
     if (!list.length) { rows.appendChild(el('div', { class: 'pl-hint' }, 'Choisis d’abord les dates de début et de fin.')); return; }
     rows.appendChild(el('div', { class: 'pl-hint' }, 'Laisse vide pour une journée entière sans horaire.'));
     for (const d of list) {
-      const st = el('input', { type: 'time', value: days[d]?.start || '', 'aria-label': 'Début' }), en = el('input', { type: 'time', value: days[d]?.end || '', 'aria-label': 'Fin' });
+      const st = timeField(days[d]?.start || '', 'Début'), en = timeField(days[d]?.end || '', 'Fin');
       const upd = () => { if (st.value || en.value) days[d] = { start: st.value, end: en.value }; else delete days[d]; };
       st.addEventListener('change', upd); en.addEventListener('change', upd);
       rows.appendChild(el('div', { class: 'pl-block-row' }, [el('span', { class: 'ech-dl' }, new Date(d + 'T00:00:00').toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' })), st, en]));

@@ -1,5 +1,6 @@
 // Plages de travail, pauses repas et titres de colles (E5.6d-3), dans la fenêtre « Emploi du temps ». Même style que le formulaire de cours (pages/timetable-form.js).
 // Les valeurs saisies sont posées en `value` ou en nœuds texte, jamais en HTML. Les écritures passent TOUTES par features/availability-edit.js (une écriture, refus sans écriture).
+import { timeField } from '../ui/time-field.js';
 import { el } from '../ui/helpers.js';
 import { editableTimetable } from '../features/timetable-edit.js';
 import { addRangeAndSave, updateRangeAndSave, removeRangeAndSave, setColleTitleAndSave, removeColleTitleAndSave } from '../features/availability-edit.js';
@@ -40,7 +41,7 @@ export function availabilityScreen({ table = editableTimetable(), message = '', 
 
 // Formulaire d'une plage : `item` = plage à modifier ({ index, start, end }) ; absent = ajout.
 export function rangeForm({ day, kind, item = null, onDone, onCancel } = {}) {
-  const inStart = el('input', { type: 'time', value: item?.start || '', 'aria-label': 'Début' }), inEnd = el('input', { type: 'time', value: item?.end || '', 'aria-label': 'Fin' });
+  const inStart = timeField(item?.start || '', 'Début'), inEnd = timeField(item?.end || '', 'Fin');
   const msg = el('div', { class: 'pl-note tt-msg', role: 'alert', hidden: 'hidden', 'data-tt-msg': '1' });
   const say = (text, good) => { msg.hidden = false; msg.textContent = text; msg.classList.toggle('tt-ok', !!good); msg.classList.toggle('tt-err', !good); };
   const inputs = { start: inStart, end: inEnd };

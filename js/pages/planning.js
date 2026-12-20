@@ -22,6 +22,7 @@ import { loadAll as loadAllData } from '../features/seed.js';
 import { epochAt, getModel } from '../features/model.js';
 import { DEFAULT_PERIOD_BLOCKS, PLAN_CATS, PLAN_SWATCHES, applyPlanColors, periodBlocksFor, planColor, prefsNow, savePrefs } from '../features/prefs.js';
 import { enhanceSelect } from '../ui/sheet.js';
+import { timeField } from '../ui/time-field.js';
 
 
 const view = { monday: null, day: null };
@@ -309,8 +310,8 @@ function openEditor(ev, week, rerender, opts = {}) {
   const close = () => overlay.remove();
   const inTitle = el('input', { type: 'text', value: cur.title || '', placeholder: 'Intitulé' });
   const inDay = el('select', {}, DAY_LABELS.map((l, i) => el('option', i === dayIdx ? { value: i + 1, selected: 'selected' } : { value: i + 1 }, l)));
-  const inStart = el('input', { type: 'time', value: cur.start || '' });
-  const inEnd = el('input', { type: 'time', value: cur.end || '' });
+  const inStart = timeField(cur.start || '', 'Début');
+  const inEnd = timeField(cur.end || '', 'Fin');
   // Le temps libre est calculé, on ne l'ajoute pas à la main… sauf en révisions / vacances, où il s'appelle « Travail » et se place où on veut.
   const inPeriod = !!cur.date && periodOf(cur.date)?.kind === 'simple';
   // En période : catégories des compétences (Cours, TD, Examen = sujet) ; le créneau reste de type « libre » (calcul du temps) et porte `cat`.
@@ -319,31 +320,25 @@ function openEditor(ev, week, rerender, opts = {}) {
     : PLAN_CATS.filter(c => c.key !== 'td' && (c.key !== 'libre' || cur.type === 'libre')).map(c => c.key === 'libre' ? { ...c, label: 'Temps libre' } : c);
   const curKey = opts.cat || (cur.type === 'libre' ? cur.cat : cur.type);
   let curCat = ADD_CATS.some(c => c.key === curKey) ? curKey : (inPeriod ? 'cours' : (ADD_CATS.some(c => c.key === 'autre') ? 'autre' : ADD_CATS[0].key));
-  const PRESETS = inPeriod ? [{ t: 'Sujet de concours', min: 240, k: 'ds' }, { t: 'Cours', k: 'cours' }, { t: 'TD', k: 'td' }] : [];
-  const fm = (m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
-  const presetBox = el('div', { class: 'pl-field' }, [el('span', {}, 'Exemples'), el('div', { class: 'td-pick' }, PRESETS.map(pr => el('button', {
-    type: 'button', class: 'pl-seg', onclick: () => {
-      inTitle.value = pr.t; if (pr.k) setCat(pr.k);
-      if (pr.min) { if (!inStart.value) inStart.value = '08:00'; inEnd.value = fm(toMin(inStart.value) + pr.min); }
-    }
-  }, pr.t)))]);
   const echForm = echeanceForm(null, { date: cur.date });
-  const fTitle = field('Intitulé', inTitle), fDay = field('Jour', enhanceSelect(inDay, { title: 'Jour' }));
-  const syncEch = () => { const e = curCat === 'echeance'; fTitle.hidden = fDay.hidden = timeRow.hidden = e; echForm.node.hidden = !e; if (scopeBox) scopeBox.hidden = hintScope.hidden = e; };
+  const fTitle = el('label', { class: 'pl-field' }, [inTitle]), fDay = field('Jour', enhanceSelect(inDay, { title: 'Jour' }));
+  const syncEch = () => { const e = curCat === 'echeance'; fTitle.hidden = timeRow.hidden = e; echForm.node.hidden = !e; if (scopeBox) scopeBox.hidden = e; };
   // Catégories : pastille de couleur à gauche du nom ; les champs proposés dépendent de la catégorie.
-  const catBox = el('div', { class: 'pl-cats', role: 'radiogroup', 'aria-label': 'Catégorie' }, ADD_CATS.map(c => el('button', {
-    type: 'button', role: 'radio', 'data-k': c.key, class: 'pl-cat' + (c.key === curCat ? ' on' : ''), 'aria-checked': String(c.key === curCat), onclick: () => setCat(c.key)
-  }, [el('span', { class: 'pl-cat-dot', style: `background:var(--ev-${c.key})` }), c.label])));
+  const catBox = el('div', { class: 'pl-cats pl-cats-c', role: 'radiogroup', 'aria-label': 'Catégorie' }, ADD_CATS.map(c => el('button', {
+    type: 'button', role: 'radio', 'data-k': c.key, class: 'pl-cat' + (c.key === curCat ? ' on' : ''), style: `--c:var(--ev-${c.key})`, 'aria-checked': String(c.key === curCat), onclick: () => setCat(c.key)
+  }, c.label)));
   const inTeacher = el('input', { type: 'text', value: cur.teacher || '', placeholder: 'Professeur' });
   const inRoom = el('input', { type: 'text', value: cur.room || '', placeholder: 'Salle' });
-  const fTeacher = field('Professeur', inTeacher), fRoom = field('Salle', inRoom);
+  const fTeacher = el('label', { class: 'pl-field' }, [inTeacher]), fRoom = el('label', { class: 'pl-field' }, [inRoom]);
   const showsTeacher = () => curCat === 'cours' || curCat === 'colle';
   const showsRoom = () => curCat === 'cours' || curCat === 'colle' || curCat === 'ds';
-  const timeRow = el('div', { class: 'pl-row2' }, [field('Début', inStart), field('Fin', inEnd)]);
+  const timeRow = el('div', { class: 'pl-row3' }, [fDay, field('Début', inStart), field('Fin', inEnd)]);
+  const peopleRow = el('div', { class: 'pl-row2' }, [fTeacher, fRoom]);
+  const syncPeople = () => { fTeacher.hidden = !showsTeacher(); fRoom.hidden = !showsRoom(); peopleRow.hidden = fTeacher.hidden && fRoom.hidden; };
   function setCat(k) {
     const prev = curCat; curCat = k;
     catBox.querySelectorAll('.pl-cat').forEach(b => { const on = b.dataset.k === k; b.classList.toggle('on', on); b.setAttribute('aria-checked', String(on)); });
-    fTeacher.hidden = !showsTeacher(); fRoom.hidden = !showsRoom(); presetBox.hidden = !inPeriod;
+    syncPeople();
     syncEch();
     const DEF = { pause: 'Pause repas' };   // intitulé proposé pour ces catégories
     if (DEF[k] && (!inTitle.value.trim() || inTitle.value.trim() === DEF[prev])) inTitle.value = DEF[k];
@@ -355,7 +350,6 @@ function openEditor(ev, week, rerender, opts = {}) {
     el('button', { class: 'pl-seg active', onclick: (e) => setScope('week', e) }, 'Cette semaine'),
     el('button', { class: 'pl-seg', onclick: (e) => setScope('all', e) }, 'Toutes les semaines')
   ]) : null;
-  const hintScope = el('div', { class: 'pl-hint' }, 'S\u2019applique à :'); if (!scopeBox) hintScope.hidden = true;
   function setScope(v, e) { scope = v; scopeBox.querySelectorAll('.pl-seg').forEach(b => b.classList.toggle('active', b === e.currentTarget)); }
 
   const fields = () => ({ type: inPeriod ? 'libre' : curCat, cat: inPeriod ? curCat : null, day: Number(inDay.value), start: inStart.value, end: inEnd.value, title: inTitle.value.trim(), teacher: showsTeacher() ? (inTeacher.value.trim() || null) : null, room: showsRoom() ? (inRoom.value.trim() || null) : null });
@@ -393,16 +387,16 @@ function openEditor(ev, week, rerender, opts = {}) {
       el('button', { class: 'gpx-preview-close', 'aria-label': 'Fermer', onclick: close, html: iconHtml('close') })
     ]),
     el('div', { class: 'pl-form' }, [
-      el('div', { class: 'pl-field' }, [el('span', {}, 'Catégorie'), catBox]), presetBox, fTitle, fDay, echForm.node,
-      timeRow,
-      fTeacher, fRoom,
-      hintScope, scopeBox,
-      el('button', { class: 'btn full', onclick: save }, 'Enregistrer'),
-      !isNew ? el('button', { class: 'btn full danger', onclick: remove }, 'Supprimer') : null,
-      (!isNew && ev.modified) ? el('button', { class: 'btn full', onclick: revert }, 'Rétablir l\u2019original') : null
+      catBox, fTitle, echForm.node, timeRow, peopleRow,
+      scopeBox,
+      el('div', { class: 'pl-actions' }, [
+        !isNew ? el('button', { class: 'btn danger', onclick: remove }, 'Supprimer') : null,
+        el('button', { class: 'btn primary', onclick: save }, 'Enregistrer')
+      ]),
+      (!isNew && ev.modified) ? el('button', { class: 'btn full pl-act2', onclick: revert }, 'Rétablir l\u2019original') : null
     ])
   ]);
-  fTeacher.hidden = !showsTeacher(); fRoom.hidden = !showsRoom(); presetBox.hidden = !inPeriod;
+  syncPeople();
   syncEch();
   overlay.appendChild(modal);
   document.body.appendChild(overlay);
@@ -463,22 +457,21 @@ function openPeriodHours(day, rerender) {
   const close = () => overlay.remove();
   const hasDay = !!prefsNow().periodDays?.[day.date];
   const dl = parseKey(day.date).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
-  const common = () => { close(); openBlocks({ title: 'Horaires de la période', sub: 'S’appliquent à tous les jours des vacances et des révisions (sauf ceux que tu as modifiés un par un).', blocks: prefsNow().periodTemplate || DEFAULT_PERIOD_BLOCKS, save: async (b) => { await savePrefs({ periodTemplate: b }); }, reset: async () => { await savePrefs({ periodTemplate: null }); }, resetLabel: 'Revenir aux horaires par défaut', rerender }); };
-  const one = () => { close(); openBlocks({ title: 'Horaires de ce jour', sub: `Uniquement le ${dl}.`, blocks: periodBlocksFor(day.date), save: async (b) => { await savePrefs({ periodDays: { ...prefsNow().periodDays, [day.date]: b } }); }, reset: hasDay ? async () => { const d = { ...prefsNow().periodDays }; delete d[day.date]; await savePrefs({ periodDays: d }); } : null, resetLabel: 'Rétablir les horaires communs', rerender }); };
+  const common = () => { close(); openBlocks({ title: 'Tous les jours de la période', blocks: prefsNow().periodTemplate || DEFAULT_PERIOD_BLOCKS, save: async (b) => { await savePrefs({ periodTemplate: b }); }, reset: async () => { await savePrefs({ periodTemplate: null }); }, resetLabel: 'Revenir aux horaires par défaut', rerender }); };
+  const one = () => { close(); openBlocks({ title: dl[0].toUpperCase() + dl.slice(1), blocks: periodBlocksFor(day.date), save: async (b) => { await savePrefs({ periodDays: { ...prefsNow().periodDays, [day.date]: b } }); }, reset: hasDay ? async () => { const d = { ...prefsNow().periodDays }; delete d[day.date]; await savePrefs({ periodDays: d }); } : null, resetLabel: 'Rétablir les horaires communs', rerender }); };
   const overlay = el('div', { class: 'gpx-preview-overlay', onclick: (e) => { if (e.target === overlay) close(); } });
   overlay.appendChild(el('div', { class: 'gpx-preview-modal' }, [
     el('div', { class: 'gpx-preview-head' }, [el('div', { class: 'gpx-preview-title' }, 'Horaires de travail'), el('button', { class: 'gpx-preview-close', 'aria-label': 'Fermer', onclick: close, html: iconHtml('close') })]),
     el('div', { class: 'pl-form' }, [
-      el('div', { class: 'dim text-xs' }, hasDay ? 'Ce jour a ses propres horaires.' : 'Ce jour suit les horaires communs de la période.'),
-      el('button', { class: 'btn full', onclick: one }, `Ce jour · ${dl}`),
-      el('button', { class: 'btn full', onclick: common }, 'Tous les jours de la période')
+      el('button', { class: 'btn full pl-act2', onclick: one }, `Ce jour · ${dl}`),
+      el('button', { class: 'btn full pl-act2', onclick: common }, 'Tous les jours de la période')
     ])
   ]));
   document.body.appendChild(overlay);
 }
 
 // Éditeur de blocs : travail / pause. Tout ce qui est après le dernier bloc est de la soirée libre (ni affichée, ni comptée).
-function openBlocks({ title, sub, blocks, save, reset, resetLabel, rerender }) {
+function openBlocks({ title, blocks, save, reset, resetLabel, rerender }) {
   let rows = blocks.map(b => ({ ...b }));
   const body = el('div', { class: 'pl-form' });
   const close = () => overlay.remove();
@@ -489,39 +482,17 @@ function openBlocks({ title, sub, blocks, save, reset, resetLabel, rerender }) {
   const sumV = el('b', {}), msg = el('div', { class: 'pl-blocks-msg dim text-xs' });
   const upd = () => { sumV.textContent = formatDuration(total()); msg.textContent = ''; msg.classList.remove('pl-bad-t'); };
 
-  // Heure saisie au clavier : « 8 » → 08:00, « 830 » → 08:30, « 1415 » → 14:15 (deux points ajoutés automatiquement).
-  const parseT = (txt) => {
-    const d = String(txt).replace(/\D/g, '').slice(0, 4); if (!d) return null;
-    const h = d.length <= 2 ? Number(d) : Number(d.slice(0, d.length - 2)), m = d.length <= 2 ? 0 : Number(d.slice(-2));
-    return h <= 23 && m <= 59 ? `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}` : null;
-  };
-  const timeInput = (r, f, label, onChange) => {
-    const inp = el('input', { class: 'input pl-t', type: 'text', inputmode: 'numeric', autocomplete: 'off', placeholder: '08:00', value: r[f], 'aria-label': label });
-    let fresh = false;   // à la prise de focus tout est sélectionné : la saisie remplace l'heure
-    inp.addEventListener('focus', () => { inp.select(); fresh = true; });
-    inp.addEventListener('mouseup', (e) => { if (fresh) { e.preventDefault(); fresh = false; } });
-    inp.addEventListener('input', () => { let d = inp.value.replace(/\D/g, ''); if (d.length > 4) d = d.slice(4); inp.value = d; inp.classList.remove('bad'); });   // chiffres seuls pendant la saisie, mise en forme HH:MM à la validation
-    inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); inp.blur(); } });
-    inp.addEventListener('blur', () => { const v = parseT(inp.value); if (v) { r[f] = v; inp.classList.remove('bad'); } else inp.classList.add('bad'); inp.value = v || r[f]; onChange(); });
-    return inp;
-  };
-
   const draw = () => {
     body.innerHTML = '';
-    body.appendChild(el('div', { class: 'dim text-xs' }, sub));
     body.appendChild(el('div', { class: 'pl-bk-sum' }, [el('span', {}, 'Temps de travail'), sumV]));
     rows.forEach((r, i) => {
-      const chip = el('span', { class: 'pl-chip' });
       const card = el('div', { class: 'pl-bk ' + r.kind });
-      const refresh = () => { card.className = 'pl-bk ' + r.kind; chip.textContent = valid(r) ? formatDuration(mins(r)) : '–'; seg.forEach(([k, bt]) => { bt.classList.toggle('active', r.kind === k); bt.setAttribute('aria-checked', String(r.kind === k)); }); upd(); };
-      const seg = [['work', 'Travail'], ['pause', 'Pause']].map(([k, l]) => [k, el('button', { type: 'button', role: 'radio', class: 'pl-seg', onclick: () => { r.kind = k; refresh(); } }, l)]);
-      card.append(
-        el('div', { class: 'pl-bk-top' }, [
-          el('div', { class: 'pl-bk-seg', role: 'radiogroup', 'aria-label': 'Type de plage' }, seg.map(x => x[1])),
-          el('button', { type: 'button', class: 'pl-bk-del', 'aria-label': 'Supprimer cette plage', onclick: () => { rows.splice(i, 1); draw(); }, html: iconHtml('close') })
-        ]),
-        el('div', { class: 'pl-bk-times' }, [el('span', {}, 'De'), timeInput(r, 'start', 'Début', refresh), el('span', {}, 'à'), timeInput(r, 'end', 'Fin', refresh), chip])
-      );
+      const kindBtn = el('button', { type: 'button', class: 'pl-bk-kind', 'aria-label': 'Changer le type de plage' });
+      const refresh = () => { card.className = 'pl-bk ' + r.kind; kindBtn.textContent = r.kind === 'work' ? 'Travail' : 'Pause'; upd(); };
+      kindBtn.addEventListener('click', () => { r.kind = r.kind === 'work' ? 'pause' : 'work'; refresh(); });
+      const mk = (f, label) => { const inp = timeField(r[f], label); inp.classList.add('input', 'pl-t'); inp.addEventListener('change', () => { r[f] = inp.value || r[f]; refresh(); }); return inp; };
+      card.append(kindBtn, mk('start', 'Début'), el('span', { class: 'pl-bk-dash' }, '–'), mk('end', 'Fin'),
+        el('button', { type: 'button', class: 'pl-bk-del', 'aria-label': 'Supprimer cette plage', onclick: () => { rows.splice(i, 1); draw(); }, html: iconHtml('close') }));
       body.appendChild(card); refresh();
     });
     body.appendChild(addBtn('Ajouter une plage', () => {
@@ -529,9 +500,8 @@ function openBlocks({ title, sub, blocks, save, reset, resetLabel, rerender }) {
       rows.push({ start: s0, end: fromMinSafe(Math.min(toMin(s0) + (kind === 'pause' ? 90 : 120), 23 * 60 + 59)), kind }); draw();
     }, 'pl-add'));
     body.appendChild(msg);
-    body.appendChild(el('div', { class: 'pl-blocks-note dim text-xs' }, 'Après la dernière plage : soirée libre (non comptée comme travail). Tape les heures au clavier, par exemple 830.'));
-    body.appendChild(el('button', { class: 'btn primary full', onclick: submit }, 'Enregistrer'));
-    if (reset) body.appendChild(el('button', { class: 'btn full', onclick: async () => { await reset(); finish(); } }, resetLabel));
+    body.appendChild(el('button', { class: 'btn primary full pl-act2', onclick: submit }, 'Enregistrer'));
+    if (reset) body.appendChild(el('button', { class: 'btn full pl-act2', onclick: async () => { await reset(); finish(); } }, resetLabel));
     upd();
   };
   const finish = () => { close(); recomputeCaracs().catch(() => {}); rerender(); };
