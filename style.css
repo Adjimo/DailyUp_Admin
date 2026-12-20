@@ -1468,16 +1468,17 @@ input[type=range]:focus { outline: none; }
 /* Cours / colles / DS : teintés */
 .pl-card.pl-cours { --ev: var(--ev-cours); }
 .pl-card.pl-colle { --ev: var(--ev-colle); }
+.pl-card.pl-td { --ev: var(--ev-td); }
 .pl-card.pl-ds    { --ev: var(--ev-ds); }
 .pl-card.pl-autre { --ev: var(--ev-autre); }
 /* Couleur uniforme (plus de dégradé) : une teinte pleine de la catégorie sur le fond de carte */
-.pl-card.pl-cours, .pl-card.pl-colle, .pl-card.pl-ds, .pl-card.pl-autre {
+.pl-card.pl-cours, .pl-card.pl-td, .pl-card.pl-colle, .pl-card.pl-ds, .pl-card.pl-autre {
   border-color: color-mix(in srgb, var(--ev) 40%, var(--border));
   border-left-color: var(--ev);
   background: color-mix(in srgb, var(--ev) 20%, var(--bg-2));
 }
-.pl-cours .pl-title, .pl-colle .pl-title, .pl-ds .pl-title, .pl-autre .pl-title { color: color-mix(in srgb, var(--ev) 55%, var(--tint)); }
-.pl-cours .pl-time, .pl-colle .pl-time, .pl-ds .pl-time, .pl-autre .pl-time { color: color-mix(in srgb, var(--ev) 60%, var(--tint)); }
+.pl-cours .pl-title, .pl-td .pl-title, .pl-colle .pl-title, .pl-ds .pl-title, .pl-autre .pl-title { color: color-mix(in srgb, var(--ev) 55%, var(--tint)); }
+.pl-cours .pl-time, .pl-td .pl-time, .pl-colle .pl-time, .pl-ds .pl-time, .pl-autre .pl-time { color: color-mix(in srgb, var(--ev) 60%, var(--tint)); }
 /* Temps libre et pauses : sobres, la couleur du temps libre reste réglable */
 .pl-card.pl-free { border: 1px dashed color-mix(in srgb, var(--ev-libre) 75%, transparent); border-left: 1px dashed color-mix(in srgb, var(--ev-libre) 75%, transparent); background: color-mix(in srgb, var(--ev-libre) 8%, transparent); padding: 8px 14px; }
 .pl-free .pl-time, .pl-free .pl-title { color: color-mix(in srgb, var(--ev-libre) 55%, var(--text-mute)); }
