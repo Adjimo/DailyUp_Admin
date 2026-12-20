@@ -20,6 +20,7 @@ import { bedLabelFor, bedMinFor, prefsNow } from './prefs.js';
 import { DAY_LABELS, workEndMinFor } from './planning.js';
 import { isRestDay } from '../core/calendar.js';
 import { askConfirm } from '../ui/sheet.js';
+import { keyboardTime } from '../ui/time-field.js';
 import { BACKUP_STORES, parseBackup, readFileText } from './backup-parse.js';
 
 // Construit le snapshot complet de l'app (utilisé par export et backup auto).
@@ -586,7 +587,7 @@ function openNotificationModal(existing, onDone) {
   document.body.appendChild(overlay);
   const close = () => overlay.remove();
   const input = modal.querySelector('.nt-label');
-  const timeIn = modal.querySelector('.nt-time');
+  const timeIn = keyboardTime(modal.querySelector('.nt-time'));
   const repeatIn = modal.querySelector('.nt-repeat');
   const pills = modal.querySelector('.nt-days');
   const sum = modal.querySelector('.nt-sum');
@@ -671,6 +672,7 @@ export async function renderRemindersCard(card) {
       <button class="btn full" id="rem-add">+ Ajouter une notification</button>
     </div>
   `;
+  card.querySelectorAll('input[type=time]').forEach(keyboardTime);
   const askPermission = async () => {
     if (!('Notification' in window)) return 'unsupported';
     try { await Notification.requestPermission(); } catch (e) { /* silencieux */ }
