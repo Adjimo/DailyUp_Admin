@@ -13,11 +13,11 @@ const KEY = 'userPrefs';
 const DEFAULTS = { v: 1, sport: true, gamify: true, onboarded: false, hours: null, colles: true, who: '', theme: 'dark', palette: 'cuivre', deadline: true, timer: false, focus: { on: false, awake: true, remind: true, profile: 'moderate', strict: false, allowed: [] }, planColors: {}, planColorsPal: null, periodTemplate: null, periodDays: {} };
 // Planning simplifié des vacances et révisions : blocs { start, end, kind: 'work' | 'pause' } ; hors blocs = soirée libre (ni affichée ni comptée).
 // periodTemplate : modèle commun à toutes ces périodes (null = modèle par défaut) ; periodDays : blocs propres à une date.
+// Base « classique » proposée tant que la personne n'a rien réglé (modifiable à tout moment : Planning › toucher « Travail prévu »).
 export const DEFAULT_PERIOD_BLOCKS = [
   { start: '08:00', end: '12:00', kind: 'work' },
-  { start: '12:00', end: '13:30', kind: 'pause' },
-  { start: '13:30', end: '19:00', kind: 'work' },
-  { start: '19:00', end: '20:30', kind: 'pause' }
+  { start: '12:00', end: '14:00', kind: 'pause' },
+  { start: '14:00', end: '16:00', kind: 'work' }
 ];
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 const validBlocks = (b) => Array.isArray(b) && b.every(x => x && TIME_RE.test(x.start) && TIME_RE.test(x.end) && x.start < x.end && (x.kind === 'work' || x.kind === 'pause')) ? b.map(x => ({ start: x.start, end: x.end, kind: x.kind })).sort((a, c) => a.start.localeCompare(c.start)) : null;
