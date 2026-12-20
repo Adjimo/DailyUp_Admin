@@ -59,11 +59,11 @@ function eventCard(ev, onTap, day) {
   ]);
 }
 
-function freeCard(b, onTap, day) {
+function freeCard(b, onTap, day, onFree) {
   const min = toMin(b.end) - toMin(b.start);
   const isLive = live(day, b.start, b.end);
   const cat = ['cours', 'td', 'ds', 'colle'].includes(b.ev?.cat) ? b.ev.cat : null;   // créneau de travail de période posé avec la couleur d'un cours / d'un examen
-  return el('div', { class: `pl-card ${cat ? 'pl-' + cat : 'pl-free'}${b.ev ? ' pl-tap' : ''}${isLive ? ' pl-now' : ''}`, style: `min-height:${hFree(min)}px`, onclick: b.ev ? () => onTap(b.ev) : null }, [
+  return el('div', { class: `pl-card ${cat ? 'pl-' + cat : 'pl-free'}${b.ev || onFree ? ' pl-tap' : ''}${isLive ? ' pl-now' : ''}`, style: `min-height:${hFree(min)}px`, onclick: b.ev ? () => onTap(b.ev) : (onFree ? () => onFree(b) : null) }, [
     timeCol(b.start, b.end),
     el('div', { class: 'pl-body' }, [el('div', { class: 'pl-title' }, [b.title || (day?.period?.kind === 'simple' ? 'Travail' : 'Temps libre'), el('span', { class: 'pl-chip' }, formatDuration(min))])])
   ]);
@@ -79,14 +79,14 @@ function pauseCard(p, onTap) {
   ]);
 }
 
-function dayList(day, mode, onTap) {
+function dayList(day, mode, onTap, onFree) {
   if (day.dayOff) {   // jour off : une seule carte remplace tous les créneaux du jour (les créneaux reviennent si on retire le jour off)
     return el('div', { class: 'pl-list' }, [el('div', { class: 'pl-card pl-joker pl-tap', style: 'min-height:96px', onclick: () => onTap(day.dayOff) }, [
       el('div', { class: 'pl-time' }, [el('span', {}, 'Toute'), el('span', { class: 'pl-time-end' }, 'la journée')]),
       el('div', { class: 'pl-body' }, [el('div', { class: 'pl-title' }, [L.fullOffTitle, el('span', { class: 'pl-chip' }, 'aucun objectif')]), el('div', { class: 'pl-meta' }, 'Toucher pour retirer le jour off.')])
     ])]);
   }
-  const items = [...day.events.map(e => ({ t: toMin(e.start), node: eventCard(e, onTap, day) })), ...day.free.map(b => ({ t: toMin(b.start), node: freeCard(b, onTap, day) })), ...day.pauses.map(p => ({ t: toMin(p.start), node: pauseCard(p, onTap) }))]
+  const items = [...day.events.map(e => ({ t: toMin(e.start), node: eventCard(e, onTap, day) })), ...day.free.map(b => ({ t: toMin(b.start), node: freeCard(b, onTap, day, onFree) })), ...day.pauses.map(p => ({ t: toMin(p.start), node: pauseCard(p, onTap) }))]
     .sort((a, b) => a.t - b.t).map(x => x.node);
   const wrap = el('div', { class: 'pl-list' });
   const note = day.period ? null : day.info.holiday ? `Jour férié · ${day.info.holiday}` : day.info.vacation ? `Vacances · ${day.info.vacation}` : null;
@@ -140,7 +140,7 @@ async function buildPlanning(root, rerender) {
     el('div', { class: 'pl-stat' }, [el('span', { class: 'pl-stat-l' }, 'Période'), el('b', { class: 'pl-stat-v' }, 'Concours')]),
     el('div', { class: 'pl-stat' }, [el('span', { class: 'pl-stat-l' }, 'Travail attendu'), el('b', { class: 'pl-stat-v accent' }, 'Repos · aucun')])
   ] : allWork ? [
-    el('div', { class: 'pl-stat' }, [el('span', { class: 'pl-stat-l' }, 'Travail prévu'), el('b', { class: 'pl-stat-v accent' }, formatDuration(week.freeMinutes))])
+    el('button', { type: 'button', class: 'pl-stat tap', 'aria-label': 'Travail prévu : modifier les horaires de travail', onclick: () => openPeriodHours(week.days[view.day], rerender) }, [el('span', { class: 'pl-stat-l' }, 'Travail prévu'), el('b', { class: 'pl-stat-v accent' }, formatDuration(week.freeMinutes)), el('span', { class: 'pl-stat-h' }, 'Modifier les horaires ›')])
   ] : [
     el('div', { class: 'pl-stat' }, [el('span', { class: 'pl-stat-l' }, 'Temps libre'), el('b', { class: 'pl-stat-v' }, formatDuration(week.freeMinutes))]),
     el('div', { class: 'pl-stat' }, [el('span', { class: 'pl-stat-l' }, goals.dynamic ? `Travail attendu · ${pct} %` : 'Travail attendu · objectif fixe'), el('b', { class: 'pl-stat-v accent' }, formatDuration(Math.round(goals.total)))])
@@ -170,7 +170,7 @@ async function buildPlanning(root, rerender) {
       el('span', { class: 'pl-ech-ico', html: iconHtml(x.icon || 'calendar') }), el('div', { class: 'pl-body' }, [el('div', { class: 'pl-title' }, [x.name, el('span', { class: 'pl-chip' }, span || 'Journée')])])
     ]));
   }
-  root.appendChild(dayList(week.days[view.day], week.mode, (ev) => (ev.type === 'joker' ? openJoker(week, goals, rerender, ev) : ev.type === 'dayoff' ? openDayOff(week, rerender, ev, goals) : ev.type === 'echeance' ? openExam(State.exams.find(x => x.id === ev.examId), rerender) : openEditor(ev, week, rerender))));
+  root.appendChild(dayList(week.days[view.day], week.mode, (ev) => (ev.type === 'joker' ? openJoker(week, goals, rerender, ev) : ev.type === 'dayoff' ? openDayOff(week, rerender, ev, goals) : ev.type === 'echeance' ? openExam(State.exams.find(x => x.id === ev.examId), rerender) : openEditor(ev, week, rerender)), (b) => openEditor(null, week, rerender, { start: b.start, end: b.end })));   // toucher « Travail » / « Temps libre » = ajouter un créneau à cet endroit
   root.appendChild(addBtn('Ajouter un créneau', () => openEditor(null, week, rerender), 'pl-add'));
   if (week.monday >= mondayOf(today) && (dayOffChoices(week).length || dayOffEvents(week).length)) {   // jours off : vacances, révisions et semaine précédente, sans limite
     root.appendChild(el('button', { type: 'button', class: 'add-btn pl-add pl-joker-btn', onclick: () => openDayOff(week, rerender, null, goals) }, [el('span', { class: 'add-plus', html: iconHtml('star') }), ' ' + L.fullOffUse]));
@@ -304,7 +304,7 @@ const dbPutExam = (e) => import('../core/db.js').then(m => m.dbPut('exams', e));
 
 function openEditor(ev, week, rerender, opts = {}) {
   const isNew = !ev;
-  const cur = ev || { title: '', start: '', end: '', teacher: '', room: '', date: week.days[view.day].date };
+  const cur = ev || { title: '', start: opts.start || '', end: opts.end || '', teacher: '', room: '', date: week.days[view.day].date };
   const dayIdx = cur.date ? Math.max(0, Math.round((parseKey(cur.date) - parseKey(week.monday)) / 86400000)) : view.day;
   const close = () => overlay.remove();
   const inTitle = el('input', { type: 'text', value: cur.title || '', placeholder: 'Intitulé' });
@@ -456,6 +456,25 @@ function periodBanner(day, rerender) {
     ]);
   }
   return null;   // vacances / révisions : plus de bandeau (les créneaux se posent directement dans la journée)
+}
+
+// Horaires de travail d'une période (vacances / révisions) : modèle commun ou jour unique. Base par défaut classique, tout est modifiable.
+function openPeriodHours(day, rerender) {
+  const close = () => overlay.remove();
+  const hasDay = !!prefsNow().periodDays?.[day.date];
+  const dl = parseKey(day.date).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
+  const common = () => { close(); openBlocks({ title: 'Horaires de la période', sub: 'S’appliquent à tous les jours des vacances et des révisions (sauf ceux que tu as modifiés un par un).', blocks: prefsNow().periodTemplate || DEFAULT_PERIOD_BLOCKS, save: async (b) => { await savePrefs({ periodTemplate: b }); }, reset: async () => { await savePrefs({ periodTemplate: null }); }, resetLabel: 'Revenir aux horaires par défaut', rerender }); };
+  const one = () => { close(); openBlocks({ title: 'Horaires de ce jour', sub: `Uniquement le ${dl}.`, blocks: periodBlocksFor(day.date), save: async (b) => { await savePrefs({ periodDays: { ...prefsNow().periodDays, [day.date]: b } }); }, reset: hasDay ? async () => { const d = { ...prefsNow().periodDays }; delete d[day.date]; await savePrefs({ periodDays: d }); } : null, resetLabel: 'Rétablir les horaires communs', rerender }); };
+  const overlay = el('div', { class: 'gpx-preview-overlay', onclick: (e) => { if (e.target === overlay) close(); } });
+  overlay.appendChild(el('div', { class: 'gpx-preview-modal' }, [
+    el('div', { class: 'gpx-preview-head' }, [el('div', { class: 'gpx-preview-title' }, 'Horaires de travail'), el('button', { class: 'gpx-preview-close', 'aria-label': 'Fermer', onclick: close, html: iconHtml('close') })]),
+    el('div', { class: 'pl-form' }, [
+      el('div', { class: 'dim text-xs' }, hasDay ? 'Ce jour a ses propres horaires.' : 'Ce jour suit les horaires communs de la période.'),
+      el('button', { class: 'btn full', onclick: one }, `Ce jour · ${dl}`),
+      el('button', { class: 'btn full', onclick: common }, 'Tous les jours de la période')
+    ])
+  ]));
+  document.body.appendChild(overlay);
 }
 
 // Éditeur de blocs : travail / pause. Tout ce qui est après le dernier bloc est de la soirée libre (ni affichée, ni comptée).
