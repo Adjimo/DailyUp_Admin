@@ -2589,3 +2589,6 @@ input[type="checkbox"].rem-on:checked { background-color: var(--accent); border-
 .rv-form > .input { width: 100%; }
 .rv-range .input { width: 100%; min-width: 0; padding-left: 10px; padding-right: 6px; }
 .rv-range label { min-width: 0; }
+.rv-fold { cursor: pointer; }
+.rv-fold .td-count { display: inline-flex; align-items: center; gap: 6px; }
+.pl-cat.off { background: color-mix(in srgb, var(--gold) 26%, var(--bg-2)); border-color: var(--gold); color: var(--gold); font-weight: 700; }
