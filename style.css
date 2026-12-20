@@ -2593,3 +2593,7 @@ input[type="checkbox"].rem-on:checked { background-color: var(--accent); border-
 .rv-fold { cursor: pointer; }
 .rv-fold .td-count { display: inline-flex; align-items: center; gap: 6px; }
 .pl-cat.off { background: color-mix(in srgb, var(--gold) 26%, var(--bg-2)); border-color: var(--gold); color: var(--gold); font-weight: 700; }
+
+/* Dossiers de l'onglet Révisions (v5.5.40) */
+.ts-card.fold { background: var(--bg-3); }
+.ts-card.fold > .ts-head .ts-ico { color: var(--accent); }
