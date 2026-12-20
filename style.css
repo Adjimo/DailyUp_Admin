@@ -2597,3 +2597,5 @@ input[type="checkbox"].rem-on:checked { background-color: var(--accent); border-
 /* Dossiers de l'onglet Révisions (v5.5.40) */
 .ts-card.fold { background: var(--bg-3); }
 .ts-card.fold > .ts-head .ts-ico { color: var(--accent); }
+.pl-stat.tap { font: inherit; text-align: left; cursor: pointer; color: inherit; }
+.pl-stat-h { font-size: .68rem; color: var(--text-mute); }
