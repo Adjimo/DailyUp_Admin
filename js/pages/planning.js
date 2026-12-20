@@ -62,7 +62,8 @@ function eventCard(ev, onTap, day) {
 function freeCard(b, onTap, day) {
   const min = toMin(b.end) - toMin(b.start);
   const isLive = live(day, b.start, b.end);
-  return el('div', { class: `pl-card pl-free${b.ev ? ' pl-tap' : ''}${isLive ? ' pl-now' : ''}`, style: `min-height:${hFree(min)}px`, onclick: b.ev ? () => onTap(b.ev) : null }, [
+  const cat = ['cours', 'ds', 'colle'].includes(b.ev?.cat) ? b.ev.cat : null;   // créneau de travail de période posé avec la couleur d'un cours / d'un examen
+  return el('div', { class: `pl-card ${cat ? 'pl-' + cat : 'pl-free'}${b.ev ? ' pl-tap' : ''}${isLive ? ' pl-now' : ''}`, style: `min-height:${hFree(min)}px`, onclick: b.ev ? () => onTap(b.ev) : null }, [
     timeCol(b.start, b.end),
     el('div', { class: 'pl-body' }, [el('div', { class: 'pl-title' }, [b.title || (day?.period?.kind === 'simple' ? 'Travail' : 'Temps libre'), el('span', { class: 'pl-chip' }, formatDuration(min))])])
   ]);
