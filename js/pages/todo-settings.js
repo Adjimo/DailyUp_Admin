@@ -1,15 +1,16 @@
 // Onglet « To-do » : cycles (matières à éléments pondérés) et éléments récurrents (jours + fréquence).
 // Tout s'enregistre à chaque modification ; les changements comptent à partir de la semaine suivante.
-import { DAY_LABELS, buildWeek, formatDuration } from '../features/planning.js';
-import { addReserve, addToDay, currentPeriod, loadReserve, moveToDay, placeReserve, removeReserve, rollPeriod, unplace } from '../features/todo-period.js';
+import { DAY_LABELS } from '../features/planning.js';
+import { currentPeriod, dayOffDates, loadTasks, newTaskId, removeInstance, removeTask, rollPeriod, saveTask, syncPeriod, taskDates, taskSummary } from '../features/todo-period.js';
 import { dbAll } from '../core/db.js';
-import { loadCycle, purgeDisabledTodo, removeTodo, saveCycle, toggleTodo } from '../features/todo.js';
+import { loadCycle, purgeDisabledTodo, removeTodo, saveCycle } from '../features/todo.js';
 import { todoWorkSubjects } from '../features/todo-subjects.js';
 import { loadRecur, newRecurId, saveRecur, weekParity } from '../features/todo-recur.js';
 import { todayKey } from '../core/dates.js';
-import { mondayOf, parseKey } from '../core/calendar.js';
+import { addDays, mondayOf, parseKey } from '../core/calendar.js';
+import { dayBar } from '../ui/day-bar.js';
 import { addBtn, el } from '../ui/helpers.js';
-import { iconHtml, subjClass, subjectIconName } from '../ui/icons.js';
+import { iconHtml, subjClass, subjColor, subjectIconName } from '../ui/icons.js';
 import { askConfirm } from '../ui/sheet.js';
 
 const subjIcon = (id) => `<span class="${subjClass(id)}">${iconHtml(subjectIconName(id))}</span>`;
@@ -26,7 +27,7 @@ export async function renderTodoSettings(root) {
   const cycle = JSON.parse(JSON.stringify(await loadCycle()));
   const recur = JSON.parse(JSON.stringify(await loadRecur()));
   const per = currentPeriod();   // révisions / vacances en cours ou à venir : onglet « Révisions »
-  let tab = per ? 'rev' : 'cycles', selDay = per ? per.days[0] : null, picked = null, drawTok = 0;
+  let tab = per ? 'rev' : 'cycles', selDay = per ? per.days[0] : null, revMonday = null, drawTok = 0;
   const open = new Set();
   const page = el('div', { class: 'page' });
   const body = el('div', { class: 'ts-body' });
@@ -155,71 +156,111 @@ export async function renderTodoSettings(root) {
 
 
   // ── Révisions (période) ───────────────────────────────────────────────────
-  // Toucher une tâche la prend ; toucher ensuite un jour la pose dessus. Sans tâche prise, toucher un jour l'affiche.
+  // Comme Planning : bandeau « semaine ‹ › » puis choix du jour. Ici on ne fait QUE planifier (les cases se cochent dans Aujourd'hui).
+  // Une tâche = un jour, des jours de la semaine (semaines A / B possibles) ou un cycle de jours (1 jour sur 2, 2 jours sur 3…).
+  const fmtD = (k) => parseKey(k).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
+  const isoD = (k) => parseKey(k).getDay() || 7;
+  const dayName = (k) => { const d = parseKey(k); return `${DAY_LABELS[(d.getDay() + 6) % 7].toLowerCase()} ${d.getDate()}`; };
+
   async function drawRev(tok) {
     const y = window.scrollY;
-    await rollPeriod();
-    const reserve = await loadReserve();
-    const all = await dbAll('planTodo');
-    const dayOf = (k) => all.filter(i => i.weekKey === mondayOf(k) && i.day === (parseKey(k).getDay() || 7) && !i.carriedTo && i.custom);
-    const mins = {};
-    for (const m of [...new Set(per.days.map(mondayOf))]) { const wk = await buildWeek(m); wk.days.forEach(d => { mins[d.date] = d.freeMinutes; }); }
+    await syncPeriod(); await rollPeriod();
+    const tasks = await loadTasks(), all = await dbAll('planTodo'), off = await dayOffDates();
     if (tok !== drawTok) return;
-    if (!per.days.includes(selDay)) selDay = per.days[0];
-    const stage = el('div');
-    const refresh = () => draw();
-    const dayName = (k) => { const d = parseKey(k); return `${DAY_LABELS[(d.getDay() + 6) % 7].toLowerCase()} ${d.getDate()}`; };
+    const today = todayKey(), first = mondayOf(per.start), last = mondayOf(per.end);
+    if (!selDay || selDay < per.start || selDay > per.end) selDay = per.days[0];
+    if (!revMonday || mondayOf(selDay) !== revMonday) revMonday = mondayOf(selDay);
+    const dayItems = (k) => all.filter(i => i.custom && !i.carriedTo && i.weekKey === mondayOf(k) && i.day === isoD(k)).sort((a, b) => (a.ord || 0) - (b.ord || 0));
+    const stage = el('div', { class: 'rv' });
 
-    stage.appendChild(el('div', { class: 'rv-head' }, [el('b', {}, per.label), el('small', {}, `${parseKey(per.days[0]).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })} → ${parseKey(per.end).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })}`)]));
-    stage.appendChild(el('div', { class: 'rv-days' }, per.days.map(k => {
-      const n = dayOf(k), d = parseKey(k);
-      return el('button', {
-        type: 'button', 'aria-label': dayName(k),
-        class: 'rv-day' + (k === selDay ? ' active' : '') + (k === todayKey() ? ' today' : '') + (picked ? ' drop' : ''),
-        onclick: async () => {
-          if (picked) {   // pose la tâche prise sur ce jour
-            if (picked.kind === 'r') await placeReserve(picked.id, k); else await moveToDay(all.find(i => i.id === picked.id), k);
-            picked = null;
-          }
-          selDay = k; refresh();
-        }
-      }, [el('small', {}, DAY_SHORT[(d.getDay() + 6) % 7]), el('b', {}, String(d.getDate())), el('span', { class: 'rv-h' }, mins[k] ? formatDuration(mins[k]) : '–'), el('i', {}, n.length ? '•'.repeat(Math.min(n.length, 4)) : '')]);
-    })));
+    stage.appendChild(dayBar({
+      monday: revMonday, selected: selDay, today,
+      title: `Semaine ${Math.round((parseKey(revMonday) - parseKey(first)) / 604800000) + 1}`, mode: per.label,
+      prevDisabled: revMonday <= first, nextDisabled: revMonday >= last,
+      onWeek: (delta) => { revMonday = addDays(revMonday, delta * 7); selDay = [0, 1, 2, 3, 4, 5, 6].map(i => addDays(revMonday, i)).find(k => k >= per.start && k <= per.end && k >= today) || [0, 1, 2, 3, 4, 5, 6].map(i => addDays(revMonday, i)).find(k => k >= per.start && k <= per.end); draw(); },
+      onTitle: () => { selDay = per.days[0]; revMonday = mondayOf(selDay); draw(); },
+      onDay: (k) => { selDay = k; draw(); },
+      dayDisabled: (k) => k < per.start || k > per.end,
+      dot: (k) => dayItems(k).length > 0
+    }));
 
-    const input = el('input', { class: 'input', placeholder: 'Nouvelle tâche', maxlength: 80, 'aria-label': 'Nouvelle tâche' });
-    const add = async (toDay) => { const v = input.value.trim(); if (!v) return; if (toDay) await addToDay(v, selDay); else await addReserve(v); picked = null; refresh(); };
-    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') add(true); });
-    stage.appendChild(el('div', { class: 'rv-add' }, [input, el('button', { type: 'button', class: 'btn', onclick: () => add(true) }, `+ ${dayName(selDay)}`)]));
-    stage.appendChild(el('button', { type: 'button', class: 'ts-seg', style: 'width:100%;margin:-4px 0 12px', onclick: () => add(false) }, 'Ajouter à placer'));
-
-    const group = (title, count) => el('div', { class: 'td-group-head' }, [el('span', {}, title), el('span', { class: 'td-count' }, count)]);
-    const pick = (kind, id) => () => { picked = picked && picked.id === id ? null : { kind, id }; refresh(); };
-    const hint = el('div', { class: 'rv-hint' }, [el('span', {}, 'Choisis un jour ↑'), picked?.kind === 'p' ? el('button', { type: 'button', onclick: async () => { await unplace(all.find(i => i.id === picked.id)); picked = null; refresh(); } }, 'Remettre à placer') : null]);
-
-    // À placer
-    const gRes = el('div', { class: 'td-group' }, [group('À placer', String(reserve.length))]);
-    if (picked) gRes.appendChild(hint);
-    if (!reserve.length) gRes.appendChild(el('div', { class: 'pl-note' }, 'Rien en attente.'));
-    reserve.forEach(r => gRes.appendChild(el('div', { class: 'td-item' + (picked?.id === r.id ? ' rv-picked' : '') }, [
-      el('span', { class: 'rv-dot' }),
-      el('div', { class: 'td-label', onclick: pick('r', r.id) }, [el('span', { class: 'td-name' }, r.label)]),
-      el('button', { class: 'td-del', 'aria-label': 'Retirer', onclick: async () => { await removeReserve(r.id); refresh(); }, html: iconHtml('close') })
-    ])));
-    stage.appendChild(gRes);
-
-    // Jour choisi
-    const mine = dayOf(selDay).sort((a, b) => (a.ord || 0) - (b.ord || 0));
-    const gDay = el('div', { class: 'td-group' }, [group(dayName(selDay), `${mine.filter(i => i.done).length}/${mine.length}`)]);
-    if (!mine.length) gDay.appendChild(el('div', { class: 'pl-note' }, 'Rien de prévu ce jour.'));
-    mine.forEach(it => gDay.appendChild(el('div', { class: 'td-item' + (it.done ? ' done' : '') + (picked?.id === it.id ? ' rv-picked' : '') }, [
-      el('button', { class: 'td-check', 'aria-label': 'Cocher', onclick: async () => { await toggleTodo(it); refresh(); } }),
-      el('div', { class: 'td-label', onclick: pick('p', it.id) }, [el('span', { class: 'td-name' }, it.label), it.rolled ? el('span', { class: 'pl-chip td-carried' }, 'reporté') : null]),
-      el('button', { class: 'td-del', 'aria-label': 'Retirer', onclick: async () => { await removeTodo(it.id); refresh(); }, html: iconHtml('close') })
-    ])));
+    // Jour choisi : lecture seule (on ne coche pas ici)
+    const mine = dayItems(selDay);
+    const head = el('div', { class: 'td-group-head' }, [
+      el('span', {}, [dayName(selDay), off.has(selDay) ? el('span', { class: 'rv-off' }, 'jour off') : null]),
+      el('span', { class: 'td-count' }, String(mine.length))
+    ]);
+    const gDay = el('div', { class: 'td-group' }, [head]);
+    if (!mine.length) gDay.appendChild(el('div', { class: 'pl-note' }, off.has(selDay) ? 'Jour off : rien de prévu.' : 'Rien de prévu ce jour.'));
+    mine.forEach(it => {
+      const t = it.pt ? tasks.find(x => x.id === it.pt) : null;
+      gDay.appendChild(el('div', { class: 'rv-row' + (it.done ? ' done' : ''), style: `--c:${subjColor(it.subj)}` }, [
+        el('span', { class: 'rv-bar' }),
+        el('span', { class: 'rv-ico', html: subjIcon(it.subj) }),
+        el('div', { class: 'rv-txt', onclick: t ? () => openEditor(t) : null }, [el('b', {}, it.label), t && t.kind !== 'once' ? el('small', {}, taskSummary(t)) : null]),
+        it.done ? el('span', { class: 'rv-ok', html: iconHtml('check') }) : null,
+        el('button', { class: 'td-del', 'aria-label': 'Retirer ce jour', onclick: async () => { if (it.pt) await removeInstance(it); else await removeTodo(it.id); draw(); }, html: iconHtml('close') })
+      ]));
+    });
     stage.appendChild(gDay);
+    stage.appendChild(addBtn('Ajouter une tâche', () => openEditor(null), 'pl-add'));
 
+    // Mes tâches (modèles)
+    if (tasks.length) {
+      const gT = el('div', { class: 'td-group' }, [el('div', { class: 'td-group-head' }, [el('span', {}, 'Mes tâches'), el('span', { class: 'td-count' }, String(tasks.length))])]);
+      [...tasks].sort((a, b) => a.subj.localeCompare(b.subj) || a.label.localeCompare(b.label)).forEach(t => gT.appendChild(el('div', { class: 'rv-row', style: `--c:${subjColor(t.subj)}`, onclick: () => openEditor(t) }, [
+        el('span', { class: 'rv-bar' }), el('span', { class: 'rv-ico', html: subjIcon(t.subj) }),
+        el('div', { class: 'rv-txt' }, [el('b', {}, t.label), el('small', {}, taskSummary(t))]),
+        el('span', { class: 'ts-chev', html: iconHtml('chevr') })
+      ])));
+      stage.appendChild(gT);
+    }
     body.replaceChildren(stage);
     window.scrollTo(0, y);
+  }
+
+  // Éditeur de tâche (feuille par-dessus la page)
+  function openEditor(task) {
+    const subjects = todoWorkSubjects();
+    const t = task ? JSON.parse(JSON.stringify(task)) : { id: newTaskId(), label: '', subj: subjects[0]?.id || 'maths', kind: 'once', date: selDay, wd: [isoD(selDay)], wk: 'all', n: 2, on: [0], from: selDay, to: per.end, skip: [] };
+    if (t.kind === 'once') { t.from = t.date; t.to = per.end; }
+    const overlay = el('div', { class: 'gpx-preview-overlay', onclick: (e) => { if (e.target === overlay) close(); } });
+    const close = () => overlay.remove();
+    const form = el('div', { class: 'pl-form rv-form' });
+    const dateIn = (v, on) => { const i = el('input', { class: 'input', type: 'date', value: v }); i.addEventListener('change', () => { if (i.value) on(i.value); fill(); }); return i; };
+    const fill = () => {
+      form.innerHTML = '';
+      const name = el('input', { class: 'input', value: t.label, placeholder: 'Nom de la tâche', maxlength: 60, 'aria-label': 'Nom' });
+      name.addEventListener('input', () => { t.label = name.value; });
+      form.appendChild(name);
+      form.appendChild(el('div', { class: 'td-pick-head' }, 'Matière'));
+      form.appendChild(el('div', { class: 'td-pick' }, subjects.map(s => el('button', { type: 'button', class: 'pl-seg rv-sj' + (t.subj === s.id ? ' active' : ''), style: `--c:${subjColor(s.id)}`, onclick: () => { t.subj = s.id; fill(); } }, s.label))));
+      form.appendChild(el('div', { class: 'td-pick-head' }, 'Quand'));
+      form.appendChild(el('div', { class: 'td-pick' }, [['once', 'Un jour'], ['week', 'Semaine'], ['cycle', 'Cycle de jours']].map(([k, l]) => el('button', { type: 'button', class: 'pl-seg' + (t.kind === k ? ' active' : ''), onclick: () => { t.kind = k; if (k === 'once') t.date = t.date || selDay; else { t.from = t.from || selDay; t.to = t.to || per.end; } fill(); } }, l))));
+      if (t.kind === 'once') form.appendChild(dateIn(t.date, v => { t.date = v; }));
+      if (t.kind === 'week') {
+        form.appendChild(el('div', { class: 'ts-days' }, DAY_SHORT.map((l, i) => el('button', { type: 'button', class: 'ts-day' + (t.wd.includes(i + 1) ? ' active' : ''), 'aria-label': DAY_LABELS[i], onclick: () => { t.wd = t.wd.includes(i + 1) ? t.wd.filter(d => d !== i + 1) : [...t.wd, i + 1].sort((a, c) => a - c); fill(); } }, l))));
+        form.appendChild(el('div', { class: 'td-pick' }, [['all', 'Chaque semaine'], ['A', 'Semaine A'], ['B', 'Semaine B']].map(([k, l]) => el('button', { type: 'button', class: 'pl-seg' + (t.wk === k ? ' active' : ''), onclick: () => { t.wk = k; fill(); } }, l))));
+        form.appendChild(el('div', { class: 'rv-hint' }, `Semaine actuelle : ${weekParity(mondayOf(todayKey()))}`));
+      }
+      if (t.kind === 'cycle') {
+        form.appendChild(el('div', { class: 'cy-line' }, [el('span', { class: 'cy-lab' }, 'Cycle de'), stepper(t.n, (v) => { t.n = v; t.on = t.on.filter(p => p < v); if (!t.on.length) t.on = [0]; fill(); }, { min: 2, max: 14, fmt: (v) => `${v} jours` })]));
+        form.appendChild(el('div', { class: 'rv-cyc' }, Array.from({ length: t.n }, (_, p) => el('button', { type: 'button', class: 'ts-day' + (t.on.includes(p) ? ' active' : ''), onclick: () => { t.on = t.on.includes(p) ? t.on.filter(x => x !== p) : [...t.on, p].sort((a, c) => a - c); fill(); } }, `J${p + 1}`))));
+        form.appendChild(el('div', { class: 'rv-hint' }, `${t.on.length} jour${t.on.length > 1 ? 's' : ''} sur ${t.n} · J1 = le 1er jour (« du »)`));
+      }
+      if (t.kind !== 'once') form.appendChild(el('div', { class: 'rv-range' }, [el('label', {}, ['Du', dateIn(t.from, v => { t.from = v; if (t.to < v) t.to = v; })]), el('label', {}, ['Au', dateIn(t.to, v => { t.to = v; if (t.from > v) t.from = v; })])]));
+      const n = taskDates({ ...t, skip: [], from: t.kind === 'once' ? t.date : t.from, to: t.kind === 'once' ? t.date : t.to }).length;
+      form.appendChild(el('div', { class: 'rv-hint' }, `${n} jour${n > 1 ? 's' : ''} au total`));
+      form.appendChild(el('button', { type: 'button', class: 'btn', style: 'width:100%;margin-top:6px', onclick: async () => {
+        if (!t.label.trim()) { name.focus(); return; }
+        if ((t.kind === 'week' && !t.wd.length) || n === 0) return;
+        t.label = t.label.trim(); await saveTask(t); close(); draw();
+      } }, task ? 'Enregistrer' : 'Ajouter'));
+      if (task) form.appendChild(el('button', { class: 'ts-danger', onclick: async () => { if (!(await askConfirm({ title: `Supprimer « ${task.label} » ?`, confirmLabel: 'Supprimer', danger: true }))) return; await removeTask(task.id); close(); draw(); } }, 'Supprimer cette tâche'));
+    };
+    overlay.appendChild(el('div', { class: 'gpx-preview-modal' }, [el('div', { class: 'gpx-preview-head' }, [el('div', { class: 'gpx-preview-title' }, task ? 'Modifier la tâche' : 'Nouvelle tâche'), el('button', { class: 'gpx-preview-close', 'aria-label': 'Fermer', onclick: close, html: iconHtml('close') })]), form]));
+    document.body.appendChild(overlay);
+    fill();
   }
 
   function draw() {
