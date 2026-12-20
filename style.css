@@ -2599,3 +2599,19 @@ input[type="checkbox"].rem-on:checked { background-color: var(--accent); border-
 .ts-card.fold > .ts-head .ts-ico { color: var(--accent); }
 .pl-stat.tap { font: inherit; text-align: left; cursor: pointer; color: inherit; }
 .pl-stat-h { font-size: .68rem; color: var(--text-mute); }
+
+/* Éditeur d'horaires de période (v5.5.42) : une carte par plage, heures saisies au clavier */
+.pl-bk-sum { display: flex; align-items: baseline; justify-content: space-between; padding: 10px 14px; background: var(--bg-2); border: 1px solid var(--border); border-radius: var(--r-md); }
+.pl-bk-sum span { font-size: .78rem; color: var(--text-mute); }
+.pl-bk-sum b { font-size: 1.15rem; color: var(--accent); }
+.pl-bk { display: flex; flex-direction: column; gap: 10px; padding: 10px 12px; background: var(--bg-2); border: 1px solid var(--border); border-left: 3px solid var(--ev-libre); border-radius: var(--r-md); }
+.pl-bk.pause { border-left-color: var(--ev-pause); background: color-mix(in srgb, var(--ev-pause) 8%, var(--bg-2)); }
+.pl-bk-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.pl-bk-seg { display: inline-grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.pl-bk-seg .pl-seg { flex: none; padding: 7px 14px; }
+.pl-bk-del { width: 34px; height: 34px; display: grid; place-items: center; border-radius: 999px; background: var(--bg-3); border: 1px solid var(--border); color: var(--text-dim); }
+.pl-bk-del .ico, .pl-bk-del svg { width: 16px; height: 16px; }
+.pl-bk-times { display: flex; align-items: center; gap: 8px; font-size: .82rem; color: var(--text-mute); }
+.pl-bk-times .pl-chip { margin-left: auto; }
+.pl-form .input.pl-t { width: 5.4em; flex: none; text-align: center; font-variant-numeric: tabular-nums; font-size: 1.05rem; padding: 8px 6px; }
+.pl-form .input.pl-t.bad { border-color: var(--danger); }
