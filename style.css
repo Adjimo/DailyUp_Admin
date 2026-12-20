@@ -2567,24 +2567,25 @@ input[type="checkbox"].rem-on:checked { background-color: var(--accent); border-
 
 /* To-do › Révisions */
 .ts-segs { grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); }
-.rv-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 10px; }
-.rv-head b { color: var(--gold); }
-.rv-head small { color: var(--text-mute); }
-.rv-days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; margin-bottom: 12px; }
-.rv-day { display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 7px 0; border-radius: var(--r-sm); background: var(--bg-2); border: 1px solid var(--border); color: var(--text-dim); }
-.rv-day small { font-size: .66rem; color: var(--text-mute); }
-.rv-day b { font-size: .95rem; }
-.rv-day .rv-h { font-size: .62rem; color: var(--text-mute); min-height: 1em; }
-.rv-day.today b { color: var(--gold); }
-.rv-day.active { background: var(--accent); border-color: var(--accent); color: var(--bg-0); }
-.rv-day.active small, .rv-day.active .rv-h { color: var(--bg-0); }
-.rv-day.drop { border-style: dashed; border-color: var(--accent); }
-.rv-day i { font-style: normal; font-size: .6rem; color: var(--accent); min-height: 1em; }
-.rv-day.active i { color: var(--bg-0); }
-.rv-add { display: flex; gap: 8px; margin: 12px 0; }
-.rv-add .input { flex: 1; min-width: 0; }
-.rv-dot { flex: none; width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--border-strong); margin: 0 9px; }
-.td-item.rv-picked { background: var(--bg-3); box-shadow: inset 3px 0 0 var(--accent); }
-.rv-hint { padding: 8px 14px; font-size: .8rem; color: var(--gold); display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-.rv-hint button { font-size: .78rem; color: var(--text-dim); background: var(--bg-0); border: 1px solid var(--border); border-radius: var(--r-sm); padding: 5px 9px; }
-:root[data-theme="light"] .rv-day.active, :root[data-theme="light"] .rv-day.active small, :root[data-theme="light"] .rv-day.active .rv-h, :root[data-theme="light"] .rv-day.active i { color: var(--on-accent); }
+
+/* ── To-do › Révisions : tâches colorées par matière ── */
+.rv-row { position: relative; display: flex; align-items: center; gap: 10px; padding: 10px 12px 10px 16px; border-top: 1px solid var(--border); background: color-mix(in srgb, var(--c) 7%, transparent); }
+.rv-bar { position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--c); }
+.rv-ico { flex: none; width: 26px; height: 26px; display: grid; place-items: center; }
+.rv-ico .subj { color: var(--c); }
+.rv-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.rv-txt b { font-weight: 600; font-size: .94rem; }
+.rv-txt small { color: var(--text-mute); font-size: .72rem; }
+.rv-row.done .rv-txt b { color: var(--text-mute); text-decoration: line-through; }
+.rv-ok { flex: none; width: 20px; height: 20px; color: var(--accent); }
+.rv-off { margin-left: 8px; padding: 1px 8px; border-radius: 999px; font-size: .68rem; color: var(--bg-0); background: var(--gold); text-transform: none; letter-spacing: 0; }
+.rv-sj.active { border-color: var(--c); background: color-mix(in srgb, var(--c) 22%, var(--bg-2)); }
+.rv-sj::before { content: ''; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--c); margin-right: 6px; }
+.rv-hint { margin: 6px 2px; font-size: .78rem; color: var(--text-mute); }
+.rv-cyc { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.rv-cyc .ts-day { flex: 1 0 18%; padding: 9px 0; }
+.rv-range { display: flex; gap: 8px; margin-top: 8px; }
+.rv-range label { flex: 1; display: flex; flex-direction: column; gap: 4px; font-size: .74rem; color: var(--text-mute); }
+.rv-form > .input { width: 100%; }
+.rv-range .input { width: 100%; min-width: 0; padding-left: 10px; padding-right: 6px; }
+.rv-range label { min-width: 0; }
