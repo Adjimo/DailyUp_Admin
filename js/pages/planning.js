@@ -62,7 +62,7 @@ function eventCard(ev, onTap, day) {
 function freeCard(b, onTap, day) {
   const min = toMin(b.end) - toMin(b.start);
   const isLive = live(day, b.start, b.end);
-  const cat = ['cours', 'ds', 'colle'].includes(b.ev?.cat) ? b.ev.cat : null;   // créneau de travail de période posé avec la couleur d'un cours / d'un examen
+  const cat = ['cours', 'td', 'ds', 'colle'].includes(b.ev?.cat) ? b.ev.cat : null;   // créneau de travail de période posé avec la couleur d'un cours / d'un examen
   return el('div', { class: `pl-card ${cat ? 'pl-' + cat : 'pl-free'}${b.ev ? ' pl-tap' : ''}${isLive ? ' pl-now' : ''}`, style: `min-height:${hFree(min)}px`, onclick: b.ev ? () => onTap(b.ev) : null }, [
     timeCol(b.start, b.end),
     el('div', { class: 'pl-body' }, [el('div', { class: 'pl-title' }, [b.title || (day?.period?.kind === 'simple' ? 'Travail' : 'Temps libre'), el('span', { class: 'pl-chip' }, formatDuration(min))])])
@@ -145,7 +145,7 @@ async function buildPlanning(root, rerender) {
   // Une formation CHOISIE n'a ni colles ni DS de prépa : ces deux entrées ne s'affichent que si la semaine en contient (E6.7b). Profil d'avant : légende inchangée.
   const chosenEpoch = epochAt(await getModel(), week.monday)?.source === 'formation';
   const usedTypes = new Set(week.days.flatMap(d => d.events.map(e => e.type)));
-  root.appendChild(el('div', { class: 'pl-legend' }, PLAN_CATS.filter(c => c.key !== 'libre' && (!chosenEpoch || !['colle', 'ds'].includes(c.key) || usedTypes.has(c.key))).map(c => [c.label, `var(--ev-${c.key})`]).map(([l, c]) => el('span', { style: `--c:${c}` }, l))));
+  root.appendChild(el('div', { class: 'pl-legend' }, PLAN_CATS.filter(c => c.key !== 'libre' && c.key !== 'td' && (!chosenEpoch || !['colle', 'ds'].includes(c.key) || usedTypes.has(c.key))).map(c => [c.label, `var(--ev-${c.key})`]).map(([l, c]) => el('span', { style: `--c:${c}` }, l))));
 
   if (week.unscheduled.length) {
     root.appendChild(el('div', { class: 'pl-card pl-colle pl-unsched pl-tap' }, [
@@ -307,15 +307,17 @@ function openEditor(ev, week, rerender, opts = {}) {
   const inEnd = el('input', { type: 'time', value: cur.end || '' });
   // Le temps libre est calculé, on ne l'ajoute pas à la main… sauf en révisions / vacances, où il s'appelle « Travail » et se place où on veut.
   const inPeriod = !!cur.date && periodOf(cur.date)?.kind === 'simple';
-  const ADD_CATS = PLAN_CATS.filter(c => c.key !== 'libre' || inPeriod || cur.type === 'libre').map(c => c.key === 'libre' ? { ...c, label: 'Travail' } : c);
-  let curCat = ADD_CATS.some(c => c.key === (opts.cat || cur.type)) ? (opts.cat || cur.type) : (inPeriod && isNew ? 'libre' : 'autre');
-  // Exemples de créneaux de travail. TODO (à terme) : les tirer des compétences de la formation (features/competences.js) pour ne proposer que les matières de la personne ;
-  // pour l'instant : la liste de l'utilisateur actuel. `min` = durée proposée (modifiable), sans `min` : seulement l'intitulé.
-  const PRESETS = [{ t: 'Sujet de concours', min: 240 }, { t: 'Cours maths' }, { t: 'TD maths' }, { t: 'Cours physique' }, { t: 'TD physique' }, { t: 'Anglais' }, { t: 'Français' }, { t: 'Sciences de l\u2019ingénieur' }];
+  // En période : catégories des compétences (Cours, TD, Examen = sujet) ; le créneau reste de type « libre » (calcul du temps) et porte `cat`.
+  const PERIOD_CATS = ['cours', 'td', 'ds'];
+  const ADD_CATS = inPeriod ? PLAN_CATS.filter(c => PERIOD_CATS.includes(c.key)).map(c => c.key === 'ds' ? { ...c, label: 'Examen (sujet)' } : c)
+    : PLAN_CATS.filter(c => c.key !== 'td' && (c.key !== 'libre' || cur.type === 'libre')).map(c => c.key === 'libre' ? { ...c, label: 'Temps libre' } : c);
+  const curKey = opts.cat || (cur.type === 'libre' ? cur.cat : cur.type);
+  let curCat = ADD_CATS.some(c => c.key === curKey) ? curKey : (inPeriod ? 'cours' : (ADD_CATS.some(c => c.key === 'autre') ? 'autre' : ADD_CATS[0].key));
+  const PRESETS = inPeriod ? [{ t: 'Sujet de concours', min: 240, k: 'ds' }, { t: 'Cours', k: 'cours' }, { t: 'TD', k: 'td' }] : [];
   const fm = (m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
   const presetBox = el('div', { class: 'pl-field' }, [el('span', {}, 'Exemples'), el('div', { class: 'td-pick' }, PRESETS.map(pr => el('button', {
     type: 'button', class: 'pl-seg', onclick: () => {
-      inTitle.value = pr.t;
+      inTitle.value = pr.t; if (pr.k) setCat(pr.k);
       if (pr.min) { if (!inStart.value) inStart.value = '08:00'; inEnd.value = fm(toMin(inStart.value) + pr.min); }
     }
   }, pr.t)))]);
@@ -335,7 +337,7 @@ function openEditor(ev, week, rerender, opts = {}) {
   function setCat(k) {
     const prev = curCat; curCat = k;
     catBox.querySelectorAll('.pl-cat').forEach(b => { const on = b.dataset.k === k; b.classList.toggle('on', on); b.setAttribute('aria-checked', String(on)); });
-    fTeacher.hidden = !showsTeacher(); fRoom.hidden = !showsRoom(); presetBox.hidden = k !== 'libre';
+    fTeacher.hidden = !showsTeacher(); fRoom.hidden = !showsRoom(); presetBox.hidden = !inPeriod;
     syncEch();
     const DEF = { pause: 'Pause repas' };   // intitulé proposé pour ces catégories
     if (DEF[k] && (!inTitle.value.trim() || inTitle.value.trim() === DEF[prev])) inTitle.value = DEF[k];
@@ -350,7 +352,7 @@ function openEditor(ev, week, rerender, opts = {}) {
   const hintScope = el('div', { class: 'pl-hint' }, 'S\u2019applique à :'); if (!scopeBox) hintScope.hidden = true;
   function setScope(v, e) { scope = v; scopeBox.querySelectorAll('.pl-seg').forEach(b => b.classList.toggle('active', b === e.currentTarget)); }
 
-  const fields = () => ({ type: curCat, day: Number(inDay.value), start: inStart.value, end: inEnd.value, title: inTitle.value.trim(), teacher: showsTeacher() ? (inTeacher.value.trim() || null) : null, room: showsRoom() ? (inRoom.value.trim() || null) : null });
+  const fields = () => ({ type: inPeriod ? 'libre' : curCat, cat: inPeriod ? curCat : null, day: Number(inDay.value), start: inStart.value, end: inEnd.value, title: inTitle.value.trim(), teacher: showsTeacher() ? (inTeacher.value.trim() || null) : null, room: showsRoom() ? (inRoom.value.trim() || null) : null });
   const stamp = () => new Date().toISOString();
   const done = () => { close(); rerender(); };
 
@@ -394,7 +396,7 @@ function openEditor(ev, week, rerender, opts = {}) {
       (!isNew && ev.modified) ? el('button', { class: 'btn full', onclick: revert }, 'Rétablir l\u2019original') : null
     ])
   ]);
-  fTeacher.hidden = !showsTeacher(); fRoom.hidden = !showsRoom(); presetBox.hidden = curCat !== 'libre';
+  fTeacher.hidden = !showsTeacher(); fRoom.hidden = !showsRoom(); presetBox.hidden = !inPeriod;
   syncEch();
   overlay.appendChild(modal);
   document.body.appendChild(overlay);
@@ -447,15 +449,7 @@ function periodBanner(day, rerender) {
       el('div', { class: 'pl-banner-s' }, 'Aucun objectif de travail. Ce que tu travailles malgré tout compte en plus.')
     ]);
   }
-  const hasDay = !!prefsNow().periodDays?.[day.date];
-  return el('div', { class: 'pl-banner' }, [
-    el('div', { class: 'pl-banner-t' }, `${per.label} · horaires simplifiés`),
-    el('div', { class: 'pl-banner-s' }, hasDay ? 'Ce jour a ses propres horaires.' : 'Le modèle commun à toutes les vacances et révisions s’applique.'),
-    el('div', { class: 'pl-banner-a' }, [
-      el('button', { class: 'btn sm', onclick: () => openBlocks({ title: 'Horaires de la période', sub: 'S’appliquent à tous les jours des vacances et des révisions (sauf ceux que tu as modifiés un par un).', blocks: prefsNow().periodTemplate || DEFAULT_PERIOD_BLOCKS, save: async (b) => { await savePrefs({ periodTemplate: b }); }, reset: async () => { await savePrefs({ periodTemplate: null }); }, resetLabel: 'Revenir aux horaires par défaut', rerender }) }, 'Horaires de la période'),
-      el('button', { class: 'btn sm', onclick: () => openBlocks({ title: 'Modifier ce jour', sub: `Uniquement le ${parseKey(day.date).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })}.`, blocks: periodBlocksFor(day.date), save: async (b) => { await savePrefs({ periodDays: { ...prefsNow().periodDays, [day.date]: b } }); }, reset: hasDay ? async () => { const d = { ...prefsNow().periodDays }; delete d[day.date]; await savePrefs({ periodDays: d }); } : null, resetLabel: 'Rétablir le modèle commun', rerender }) }, 'Modifier ce jour')
-    ])
-  ]);
+  return null;   // vacances / révisions : plus de bandeau (les créneaux se posent directement dans la journée)
 }
 
 // Éditeur de blocs : travail / pause. Tout ce qui est après le dernier bloc est de la soirée libre (ni affichée, ni comptée).
