@@ -8,6 +8,7 @@ import { colleProgramNow } from './prefs.js';
 import { OTHER_SUBJECT, TODO_SUBJECTS } from './todo-data.js';
 import { cycleNow, loadCycle } from './todo-cycle.js';
 import { loadRecur, recKey, recurDue, recurNow } from './todo-recur.js';
+import { dayOffDates, isPeriodDay, syncPeriod } from './todo-period.js';
 
 const STATE_KEY = 'todoState';
 const isoDay = (key) => parseKey(key).getDay() || 7;
@@ -49,8 +50,13 @@ export function assignDays(items, fromDay = 1) {
 // Clé d'un élément de cycle désactivé (lui-même ou son cycle) : jamais généré ni reporté.
 const isOffKey = (key) => { const [sid, ...n] = String(key || '').split(':'); const sub = cycleNow().subjects.find(x => x.id === sid); const name = n.join(':'); const c = sub?.items.find(x => x.name === name); return !!c && (sub.enabled === false || c.enabled === false); };
 
+// Jours d'une semaine hors période de révisions / vacances (là, seules les tâches de To-do › Révisions existent : ni cycle ni récurrent).
+const freeDays = (w) => [1, 2, 3, 4, 5, 6, 7].filter(d => !isPeriodDay(addDays(w, d - 1)));
+
 // Génère les éléments d'une semaine (les éléments reportés y sont déjà).
 function generate(w, st, items, fromDay = 1) {
+  const free = freeDays(w);
+  if (!free.length) return;   // semaine entièrement en période : rien n'est généré
   const has = (key) => items.some(i => i.key === key);
   const add = (subj, key, label) => { if (!has(key)) items.push(makeItem(w, subj, key, label)); };
 
@@ -84,7 +90,7 @@ function generate(w, st, items, fromDay = 1) {
   // Éléments récurrents (onglet To-do) : jours choisis, toutes les N semaines.
   for (const r of recurNow().items) {
     if (!r.enabled || (r.cond === 'colle' && !hasAnglaisColle(w)) || !recurDue(r, w)) continue;
-    for (const d of r.days.filter(x => x >= fromDay)) {
+    for (const d of r.days.filter(x => x >= fromDay && free.includes(x))) {
       const key = recKey(r, d);
       add(r.subj, key, r.label);
       const it = items.find(i => i.key === key);
@@ -92,6 +98,7 @@ function generate(w, st, items, fromDay = 1) {
     }
   }
   assignDays(items, fromDay);
+  for (const it of items) if (!it.pt && !free.includes(it.day)) it.day = free.filter(d => d <= it.day).pop() ?? free[0];   // jamais dans la période
 }
 
 // Semaines de to-do restantes (vacances, révisions et concours exclus) de la semaine `from` jusqu'à `end` incluse.
@@ -128,6 +135,7 @@ async function rollover(all, today) {
   const monday = mondayOf(today);
   if (!hasTodo(monday)) return;
   const day = isoDay(today);
+  if (isPeriodDay(today) || (await dayOffDates()).has(today)) return;   // période ou jour off : rien n'est ramené à aujourd'hui, les éléments restent « non faits » sur leur jour
   for (const it of all) {
     if (it.weekKey !== monday || it.done || it.carriedTo || it.noCarry || it.day >= day) continue;
     it.day = day; it.rolled = true;
@@ -155,11 +163,12 @@ async function run(today) {
   const startMonday = mondayOf(st.startDate || today);
   let w = st.lastWeek ? addDays(st.lastWeek, 7) : target;
   while (w <= target) {
-    const items = all.filter(i => i.weekKey === w);
+    const items = all.filter(i => i.weekKey === w && !i.pt);
     if (!items.length && hasTodo(w)) {
       // Report : les éléments non cochés de la semaine précédente (les semaines closes ne sont que marquées).
       const prevWeek = all.filter(i => i.weekKey < w).reduce((m, i) => (i.weekKey > m ? i.weekKey : m), '');
-      for (const p of all.filter(i => i.weekKey === prevWeek && !i.done && !i.carriedTo && !i.noCarry)) {
+      const canCarry = !isPeriodDay(w);   // une semaine qui commence en période ne reçoit aucun report (les anciens éléments restent non faits)
+      for (const p of canCarry ? all.filter(i => i.weekKey === prevWeek && !i.done && !i.carriedTo && !i.noCarry && !i.pt) : []) {
         if (p.key && (items.some(i => i.key === p.key) || (!p.rec && !p.custom && isOffKey(p.key)))) continue;
         const n = { ...p, id: p.key ? `${w}|${p.key}` : uid(w), weekKey: w, done: false, doneAt: null, carried: true, rolled: false, origin: p.origin || p.weekKey, carriedTo: null };
         items.push(n);
@@ -174,6 +183,7 @@ async function run(today) {
     w = addDays(w, 7);
   }
   await rollover(all, today);
+  await syncPeriod(today);
 }
 
 let lock = null;

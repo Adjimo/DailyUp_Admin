@@ -10,6 +10,7 @@ import { recomputeCaracs } from './caracs.js';
 import { PENALTIES_START, arePenaltiesActive, dailyWorkMalusXp } from './penalties.js';
 import { fromMin, removeOverride, saveOverride, toMin } from './planning.js';
 import { recomputeAutoQuests } from './quests.js';
+import { applyDayOff } from './todo-period.js';
 import { dailyGoalHours } from './work-goals.js';
 
 import { L } from './labels.js';
@@ -96,6 +97,7 @@ export async function addDayOff(week, date) {
     id: `do-${Date.now()}`, scope: 'week', weekKey: week.monday, op: 'add',
     fields: { type: 'dayoff', date, start: '00:00', end: '23:59', title: L.fullOffTitle }, createdAt: new Date().toISOString()
   }));
+  await applyDayOff(date);   // to-do du jour : reportée au reste de la semaine, sinon laissée « non faite »
 }
 
 export async function removeDayOff(ev) {
