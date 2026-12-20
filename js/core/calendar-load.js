@@ -1,7 +1,7 @@
 // Chargement du calendrier (meta.calendar) en mémoire — E5.1. Lecture seule : aucune écriture ici.
 // Absent ou invalide → valeurs par défaut (anciennes constantes), le calendrier actif ne change pas de comportement.
 import { dbAll, dbGet, dbPut } from './db.js';
-import { resetCalendar, setCalendar } from './calendar.js';
+import { resetCalendar, setCalendar, getCalendar, validateCalendar, hasPrepaPeriods, withPrepaPeriods, withoutPrepaPeriods, carryPrepaPeriods, PREPA_CONCOURS_FORMATIONS } from './calendar.js';
 import { buildCalendarFromPreset } from './calendar-presets.js';
 
 export async function loadCalendar() {
@@ -33,8 +33,27 @@ export async function hasHistory() {
 export async function applyCalendarPreset(id, opts, { force = false } = {}) {
   const b = buildCalendarFromPreset(id, opts);
   if (!b.ok) return { ok: false, reason: 'invalid', problems: b.problems };
+  // Changer de zone garde les périodes de prépa (révisions, concours…) déjà présentes dans la sauvegarde ; sans elles, rien n'est ajouté.
+  if (/^zone-/.test(String(id)) && hasPrepaPeriods(getCalendar())) {
+    const merged = carryPrepaPeriods(b.calendar, getCalendar());
+    if (validateCalendar(merged).ok) b.calendar = merged;
+  }
   if (!force && await hasHistory()) return { ok: false, reason: 'history', problems: [] };
   try { await dbPut('meta', { key: 'calendar', value: b.calendar }); } catch { return { ok: false, reason: 'write', problems: [] }; }
   const r = setCalendar(b.calendar);
   return r.ok ? { ok: true, calendar: b.calendar } : { ok: false, reason: 'invalid', problems: r.problems };
+}
+
+// Filière choisie → périodes de prépa dans meta.calendar : ajoutées pour une filière de PREPA_CONCOURS_FORMATIONS, retirées sinon.
+// Seulement sans historique (changer le calendrier d'un profil avec notes recalculerait son passé). Renvoie true si le calendrier a changé.
+export async function syncPrepaCalendar(formationId) {
+  try {
+    if (await hasHistory()) return false;
+    const cur = getCalendar(), want = PREPA_CONCOURS_FORMATIONS.includes(formationId);
+    if (want === hasPrepaPeriods(cur)) return false;
+    const next = want ? withPrepaPeriods(cur) : withoutPrepaPeriods(cur);
+    if (!validateCalendar(next).ok) return false;
+    await dbPut('meta', { key: 'calendar', value: next });
+    return setCalendar(next).ok;
+  } catch { return false; }
 }

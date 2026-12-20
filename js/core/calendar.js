@@ -1,6 +1,6 @@
 // Calendrier scolaire et périodes de l'année (E5.1). Module pur : aucune dépendance. Dates = clés « YYYY-MM-DD ».
 // Les périodes sont des DONNÉES (meta.calendar, chargées en mémoire au démarrage par core/calendar-load.js) ; l'API reste
-// SYNCHRONE. Sans meta.calendar (avant migration, ou données invalides) : valeurs par défaut = anciennes constantes (Normandie, zone B).
+// SYNCHRONE. Sans meta.calendar (avant migration, ou données invalides) : calendrier générique (zone B) SANS périodes de prépa ; celles-ci sont écrites dans meta.calendar pour une filière MP*.
 
 export const pad2 = (n) => String(n).padStart(2, '0');
 export const dateKey = (d) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
@@ -37,19 +37,62 @@ const D = {
 //   vacation   : { name, from, to } ; holiday : { name, from = to = date }
 //   mode       : { mode: 'revision' | 'concours' | 'allege', from } — mode des semaines dont le lundi est ≥ from (le plus récent gagne)
 //   rest       : { label, from, to } jours de repos (aucun objectif) ; dynamic : { from } début des périodes « simplifiées »
+// Périodes propres à la prépa à concours (révisions, concours, repos, période « simplifiée ») : NE FONT PAS partie du calendrier par défaut.
+// Elles sont écrites dans meta.calendar (la sauvegarde de la personne) seulement pour une filière listée ici ; elles s'affichent ensuite comme avant.
+// PC : à ajouter plus tard (dates de concours propres à la filière).
+export const PREPA_CONCOURS_FORMATIONS = ['cpge-mp'];
+const PREPA_TYPES = ['mode', 'rest', 'dynamic'];
+export const hasPrepaPeriods = (cal) => !!cal && Array.isArray(cal.periods) && cal.periods.some(p => PREPA_TYPES.includes(p.type));
+const clone = (o) => JSON.parse(JSON.stringify(o));
+
+// Calendrier générique (année, vacances zone B, jours fériés) : aucun mode de semaine, aucun repos, aucune période « dynamique ».
 export function defaultCalendar() {
   const P = [
     { type: 'year', from: D.SCHOOL_START, to: D.YEAR_END },
-    { type: 'timetable', from: D.SCHOOL_START, to: D.EDT_END },
+    { type: 'timetable', from: D.SCHOOL_START, to: D.YEAR_END },
     ...D.VACATIONS.map(v => ({ type: 'vacation', name: v.name, from: v.from, to: v.to })),
-    ...D.HOLIDAYS.map(h => ({ type: 'holiday', name: h.name, from: h.date, to: h.date })),
+    ...D.HOLIDAYS.map(h => ({ type: 'holiday', name: h.name, from: h.date, to: h.date }))
+  ];
+  return { version: 1, periods: P };
+}
+// Calendrier MP* d'avant (révisions 29/03, concours 12/04, allégé 10/05, repos, période dynamique, emploi du temps jusqu'au 28/03).
+export function mpCalendar() {
+  const P = defaultCalendar().periods.filter(p => p.type !== 'timetable');
+  P.splice(1, 0, { type: 'timetable', from: D.SCHOOL_START, to: D.EDT_END });
+  P.push(
     { type: 'mode', mode: 'revision', from: D.REVISION_START },
     { type: 'mode', mode: 'concours', from: D.CONCOURS_START },
     { type: 'mode', mode: 'allege', from: D.ALLEGE_START },
     { type: 'rest', label: 'Concours', from: D.REST_FROM, to: addDays(D.ALLEGE_START, -1) },
     { type: 'dynamic', from: D.PERIOD_FROM }
-  ];
+  );
   return { version: 1, periods: P };
+}
+// Retire les périodes de prépa d'un calendrier (copie) ; l'emploi du temps court jusqu'à la fin de l'année.
+export function withoutPrepaPeriods(cal) {
+  const c = clone(cal), yr = c.periods.find(p => p.type === 'year');
+  c.periods = c.periods.filter(p => !PREPA_TYPES.includes(p.type));
+  const tt = c.periods.find(p => p.type === 'timetable');
+  if (tt && yr) tt.to = yr.to;
+  return c;
+}
+// Ajoute (ou remet) les périodes de prépa MP* à un calendrier (copie), vacances et fériés du calendrier conservés.
+export function withPrepaPeriods(cal) {
+  const mp = mpCalendar().periods, c = clone(cal);
+  c.periods = c.periods.filter(p => !PREPA_TYPES.includes(p.type) && p.type !== 'timetable');
+  c.periods.splice(1, 0, clone(mp.find(p => p.type === 'timetable')));
+  c.periods.push(...clone(mp.filter(p => PREPA_TYPES.includes(p.type))));
+  return c;
+}
+// Change le calendrier de base (ex. une autre zone) en gardant les périodes de prépa du calendrier actuel `cur` s'il en a.
+export function carryPrepaPeriods(next, cur) {
+  if (!hasPrepaPeriods(cur)) return next;
+  const c = clone(next);
+  c.periods = c.periods.filter(p => !PREPA_TYPES.includes(p.type) && p.type !== 'timetable');
+  const tt = cur.periods.find(p => p.type === 'timetable');
+  if (tt) c.periods.splice(1, 0, clone(tt));
+  c.periods.push(...clone(cur.periods.filter(p => PREPA_TYPES.includes(p.type))));
+  return c;
 }
 
 const KEY = /^\d{4}-\d{2}-\d{2}$/;
