@@ -164,7 +164,7 @@ export async function renderTodoSettings(root) {
     await syncPeriod(); await rollPeriod();
     const tasks = await loadTasks();
     if (tok !== drawTok) return;
-    const stage = el('div');
+    const stage = [];
     const persist = async (t) => { await saveTask(t); keepScroll(draw); };
     const dateIn = (v, on) => { const i = el('input', { class: 'input', type: 'date', value: v }); i.addEventListener('change', async () => { if (i.value) await on(i.value); }); return i; };
 
@@ -182,7 +182,7 @@ export async function renderTodoSettings(root) {
       name.addEventListener('change', async () => { t.label = name.value.trim() || t.label; await persist(t); });
       b.appendChild(name);
       b.appendChild(el('div', { class: 'ts-sub' }, 'Quand'));
-      b.appendChild(el('div', { class: 'td-pick' }, [['once', 'Un jour'], ['week', 'Semaine'], ['cycle', 'Cycle de jours']].map(([k, l]) => el('button', { type: 'button', class: 'pl-seg' + (t.kind === k ? ' active' : ''), onclick: async () => {
+      b.appendChild(el('div', { class: 'td-pick' }, [['once', 'Un jour'], ['week', 'Jours de la semaine'], ['cycle', 'Cycle de jours']].map(([k, l]) => el('button', { type: 'button', class: 'pl-seg' + (t.kind === k ? ' active' : ''), onclick: async () => {
         if (t.kind === k) return;
         const first = t.kind === 'once' ? t.date : t.from;
         t.kind = k;
@@ -191,6 +191,7 @@ export async function renderTodoSettings(root) {
         if (k === 'cycle') { t.n = t.n || 2; t.on = (t.on || []).length ? t.on : [0]; }
         await persist(t);
       } }, l))));
+      b.appendChild(el('div', { class: 'rv-hint' }, { once: 'Une seule fois, à la date choisie.', week: 'Les mêmes jours de la semaine, du début à la fin de la période.', cycle: 'Un motif qui se répète tous les N jours (ex. 1 jour sur 2).' }[t.kind]));
       if (t.kind === 'once') b.appendChild(dateIn(t.date, async (v) => { t.date = v; await persist(t); }));
       if (t.kind === 'week') {
         b.appendChild(el('div', { class: 'ts-days' }, DAY_SHORT.map((l, i) => el('button', { type: 'button', class: 'ts-day' + (t.wd.includes(i + 1) ? ' active' : ''), 'aria-label': DAY_LABELS[i], onclick: async () => { t.wd = t.wd.includes(i + 1) ? t.wd.filter(d => d !== i + 1) : [...t.wd, i + 1].sort((a, c) => a - c); await persist(t); } }, l))));
@@ -234,9 +235,9 @@ export async function renderTodoSettings(root) {
         }));
         card.appendChild(b);
       }
-      stage.appendChild(card);
+      stage.push(card);
     }
-    body.replaceChildren(stage);
+    body.replaceChildren(...stage);
     window.scrollTo(0, y);
   }
 

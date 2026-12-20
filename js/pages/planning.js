@@ -80,6 +80,12 @@ function pauseCard(p, onTap) {
 }
 
 function dayList(day, mode, onTap) {
+  if (day.dayOff) {   // jour off : une seule carte remplace tous les créneaux du jour (les créneaux reviennent si on retire le jour off)
+    return el('div', { class: 'pl-list' }, [el('div', { class: 'pl-card pl-joker pl-tap', style: 'min-height:96px', onclick: () => onTap(day.dayOff) }, [
+      el('div', { class: 'pl-time' }, [el('span', {}, 'Toute'), el('span', { class: 'pl-time-end' }, 'la journée')]),
+      el('div', { class: 'pl-body' }, [el('div', { class: 'pl-title' }, [L.fullOffTitle, el('span', { class: 'pl-chip' }, 'aucun objectif')]), el('div', { class: 'pl-meta' }, 'Toucher pour retirer le jour off.')])
+    ])]);
+  }
   const items = [...day.events.map(e => ({ t: toMin(e.start), node: eventCard(e, onTap, day) })), ...day.free.map(b => ({ t: toMin(b.start), node: freeCard(b, onTap, day) })), ...day.pauses.map(p => ({ t: toMin(p.start), node: pauseCard(p, onTap) }))]
     .sort((a, b) => a.t - b.t).map(x => x.node);
   const wrap = el('div', { class: 'pl-list' });
@@ -164,7 +170,7 @@ async function buildPlanning(root, rerender) {
       el('span', { class: 'pl-ech-ico', html: iconHtml(x.icon || 'calendar') }), el('div', { class: 'pl-body' }, [el('div', { class: 'pl-title' }, [x.name, el('span', { class: 'pl-chip' }, span || 'Journée')])])
     ]));
   }
-  root.appendChild(dayList(week.days[view.day], week.mode, (ev) => (ev.type === 'joker' ? openJoker(week, goals, rerender, ev) : ev.type === 'echeance' ? openExam(State.exams.find(x => x.id === ev.examId), rerender) : openEditor(ev, week, rerender))));
+  root.appendChild(dayList(week.days[view.day], week.mode, (ev) => (ev.type === 'joker' ? openJoker(week, goals, rerender, ev) : ev.type === 'dayoff' ? openDayOff(week, rerender, ev, goals) : ev.type === 'echeance' ? openExam(State.exams.find(x => x.id === ev.examId), rerender) : openEditor(ev, week, rerender))));
   root.appendChild(addBtn('Ajouter un créneau', () => openEditor(null, week, rerender), 'pl-add'));
   if (week.monday >= mondayOf(today) && (dayOffChoices(week).length || dayOffEvents(week).length)) {   // jours off : vacances, révisions et semaine précédente, sans limite
     root.appendChild(el('button', { type: 'button', class: 'add-btn pl-add pl-joker-btn', onclick: () => openDayOff(week, rerender, null, goals) }, [el('span', { class: 'add-plus', html: iconHtml('star') }), ' ' + L.fullOffUse]));
