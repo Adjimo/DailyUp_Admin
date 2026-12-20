@@ -1,6 +1,6 @@
 // To-do de période (onglet « Révisions » de To-do) : des TÂCHES modèles, posées pour des vacances ou des révisions,
 // qui génèrent chacune des éléments de planTodo (`custom`, champs `pt` = id de la tâche, `ptDate` = jour d'origine).
-// meta `todoPeriod` : { v:2, tasks:[{ id, label, subj, kind, date, wd, wk, n, on, from, to, skip }] }
+// meta `todoPeriod` : { v:2, tasks:[{ id, label, subj, folder?, kind, date, wd, wk, n, on, from, to, skip }] }   (folder : nom de dossier libre, par matière)
 //   kind 'once'  : un seul jour (`date`) ;
 //   kind 'week'  : jours de la semaine `wd` [1..7], semaines `wk` 'all' | 'A' | 'B' ;
 //   kind 'cycle' : cycle de `n` jours, actif aux positions `on` [0..n-1] (1 jour sur 2 = n 2, on [0] ; 2 jours sur 3 = n 3, on [0,1]).
@@ -51,6 +51,7 @@ export async function applyDayOff(dateKey) {
 const clean = (t) => {
   const n = Math.max(2, Math.min(14, Math.round(Number(t.n) || 2)));
   const base = { id: String(t.id), label: String(t.label || 'Tâche'), subj: String(t.subj || 'maths'), kind: ['once', 'week', 'cycle'].includes(t.kind) ? t.kind : 'once', skip: Array.isArray(t.skip) ? t.skip : [] };
+  const fo = String(t.folder || '').trim().slice(0, 30); if (fo) base.folder = fo;   // dossier (regroupement dans l'onglet Révisions, libre)
   base.from = t.from || t.date || todayKey(); base.to = t.to || t.date || base.from;
   if (base.kind === 'once') { base.date = t.date || base.from; base.from = base.to = base.date; }
   if (base.kind === 'week') { base.wd = [...new Set((t.wd || []).map(Number).filter(d => d >= 1 && d <= 7))].sort((a, b) => a - b); base.wk = ['A', 'B'].includes(t.wk) ? t.wk : 'all'; }
