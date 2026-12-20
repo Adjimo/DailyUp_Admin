@@ -140,16 +140,6 @@ async function buildPlanning(root, rerender) {
     el('div', { class: 'pl-stat' }, [el('span', { class: 'pl-stat-l' }, goals.dynamic ? `Travail attendu · ${pct} %` : 'Travail attendu · objectif fixe'), el('b', { class: 'pl-stat-v accent' }, formatDuration(Math.round(goals.total)))])
   ]));
   const jokers = jokerEvents(week);
-  if (jokers.length) {
-    const jd = week.days.find(d => d.date === jokers[0].date);
-    root.appendChild(el('button', { type: 'button', class: 'pl-joker-note', onclick: () => openJoker(week, goals, rerender, jokers[0]) },
-      [el('span', { html: iconHtml('star') }), `${L.dayOff} · ${jd.label.toLowerCase()} ${parseKey(jd.date).getDate()}`]));
-  }
-  for (const off of dayOffEvents(week)) {
-    const od = week.days.find(d => d.date === off.date);
-    root.appendChild(el('button', { type: 'button', class: 'pl-joker-note', onclick: () => openDayOff(week, rerender, off, goals) },
-      [el('span', { html: iconHtml('star') }), `${L.fullOff} · ${od.label.toLowerCase()} ${parseKey(od.date).getDate()} · 100 % en moins`]));
-  }
 
   // Légende : le temps libre est calculé (jamais ajouté à la main), il n'y figure pas.
   // Une formation CHOISIE n'a ni colles ni DS de prépa : ces deux entrées ne s'affichent que si la semaine en contient (E6.7b). Profil d'avant : légende inchangée.
@@ -176,10 +166,10 @@ async function buildPlanning(root, rerender) {
   }
   root.appendChild(dayList(week.days[view.day], week.mode, (ev) => (ev.type === 'joker' ? openJoker(week, goals, rerender, ev) : ev.type === 'echeance' ? openExam(State.exams.find(x => x.id === ev.examId), rerender) : openEditor(ev, week, rerender))));
   root.appendChild(addBtn('Ajouter un créneau', () => openEditor(null, week, rerender), 'pl-add'));
-  if (week.monday >= mondayOf(today) && dayOffChoices(week).length) {   // jours off : vacances, révisions et semaine précédente, sans limite
+  if (week.monday >= mondayOf(today) && (dayOffChoices(week).length || dayOffEvents(week).length)) {   // jours off : vacances, révisions et semaine précédente, sans limite
     root.appendChild(el('button', { type: 'button', class: 'add-btn pl-add pl-joker-btn', onclick: () => openDayOff(week, rerender, null, goals) }, [el('span', { class: 'add-plus', html: iconHtml('star') }), ' ' + L.fullOffUse]));
   }
-  if (isCurrentWeek(week.monday) && jokers.length < JOKERS_PER_WEEK && jokerChoices(week).length) {
+  if (isCurrentWeek(week.monday) && (jokers.length || (jokers.length < JOKERS_PER_WEEK && jokerChoices(week).length))) {
     root.appendChild(el('button', { type: 'button', class: 'add-btn pl-add pl-joker-btn', onclick: () => openJoker(week, goals, rerender) }, [el('span', { class: 'add-plus', html: iconHtml('star') }), ' '+L.dayOffUse]));
   }
 }
@@ -209,14 +199,22 @@ async function openDayOff(week, rerender, ev = null, goals = {}) {
     return;
   }
   const choices = dayOffChoices(week), cfg = await getCaracSettings();
-  let pick = (choices.find(d => d.date === todayKey()) || choices[0]).date;
+  let pick = (choices.find(d => d.date === todayKey()) || choices[0])?.date || null;
+  const offs = dayOffEvents(week);   // jours off déjà posés : affichés ici, dans une couleur ; toucher = retirer
   const info = el('div', { class: 'pl-hint' });
   const box = el('div', { class: 'pl-cats', role: 'radiogroup', 'aria-label': 'Jour off' });
+  const addBtnEl = el('button', { class: 'btn full', onclick: async (e) => {
+    e.currentTarget.disabled = true;
+    try { await addDayOff(week, pick); await loadAll(); close(); rerender(); showToast({ type: 'xp', icon: 'star', title: L.fullOffTitle, text: 'Objectifs recalculés.' }, 3500); }
+    catch (err) { fail(err); e.currentTarget.disabled = false; }
+  } }, L.fullOffUse);
   const paint = () => {
-    box.replaceChildren(...choices.map(d => el('button', {
-      type: 'button', role: 'radio', class: 'pl-cat' + (d.date === pick ? ' on' : ''), 'aria-checked': String(d.date === pick),
-      onclick: () => { pick = d.date; paint(); }
-    }, `${d.label.slice(0, 3)} ${parseKey(d.date).getDate()}`)));
+    const chips = [...offs.map(o => ({ date: o.date, off: o })), ...choices.map(d => ({ date: d.date, d }))].sort((a, b) => a.date.localeCompare(b.date));
+    box.replaceChildren(...chips.map(c => { const day = week.days.find(x => x.date === c.date); const txt = `${day.label.slice(0, 3)} ${parseKey(c.date).getDate()}`; return c.off
+      ? el('button', { type: 'button', class: 'pl-cat off', 'aria-label': `${txt} : jour off posé, toucher pour retirer`, onclick: () => { close(); openDayOff(week, rerender, c.off, goals); } }, txt)
+      : el('button', { type: 'button', role: 'radio', class: 'pl-cat' + (c.date === pick ? ' on' : ''), 'aria-checked': String(c.date === pick), onclick: () => { pick = c.date; paint(); } }, txt); }));
+    addBtnEl.style.display = pick ? '' : 'none';
+    if (!pick) { info.textContent = 'Tous les jours possibles sont déjà off.'; return; }
     const d = choices.find(x => x.date === pick);
     const less = dayGoalMinutes(cfg, d.rawGoalFree);   // travail attendu ce jour-là, entièrement retiré
     if (goals.dynamic) {
@@ -225,14 +223,7 @@ async function openDayOff(week, rerender, ev = null, goals = {}) {
     } else info.textContent = `Temps de travail −${formatDuration(less)}`;
   };
   paint();
-  body.append(
-    box, info,
-    el('button', { class: 'btn full', onclick: async (e) => {
-      e.currentTarget.disabled = true;
-      try { await addDayOff(week, pick); await loadAll(); close(); rerender(); showToast({ type: 'xp', icon: 'star', title: L.fullOffTitle, text: 'Objectifs recalculés.' }, 3500); }
-      catch (err) { fail(err); e.currentTarget.disabled = false; }
-    } }, L.fullOffUse)
-  );
+  body.append(offs.length ? el('div', { class: 'pl-hint' }, 'En couleur : jours off déjà posés (toucher pour retirer).') : null, box, info, addBtnEl);
 }
 
 // ── Soirée off : banalise une soirée de travail de la semaine en cours ───────────
@@ -263,15 +254,23 @@ async function openJoker(week, goals, rerender, ev = null) {
   }
 
   const choices = jokerChoices(week);
-  let pick = (choices.find(c => c.day.date === todayKey()) || choices[0]).day.date;
+  const jks = jokerEvents(week), canAdd = jks.length < JOKERS_PER_WEEK;   // soirées off déjà posées : affichées ici, dans une couleur ; toucher = retirer
+  let pick = canAdd ? (choices.find(c => c.day.date === todayKey()) || choices[0])?.day.date || null : null;
   const cfg = await getCaracSettings();
   const info = el('div', { class: 'pl-hint' });
   const catBox = el('div', { class: 'pl-cats', role: 'radiogroup', 'aria-label': 'Soirée à banaliser' });
+  const useBtn = el('button', { class: 'btn full', onclick: async (e) => {
+    e.currentTarget.disabled = true;
+    try { await addJoker(week, pick); await loadAll(); close(); rerender(); showToast({ type: 'xp', icon: 'star', title: JOKER_TITLE, text: 'Objectifs de la semaine recalculés.' }, 3500); }
+    catch (err) { fail(err); e.currentTarget.disabled = false; }
+  } }, L.dayOffUse);
   const paint = () => {
-    catBox.replaceChildren(...choices.map(({ day, eve }) => el('button', {
-      type: 'button', role: 'radio', class: 'pl-cat' + (day.date === pick ? ' on' : ''), 'aria-checked': String(day.date === pick),
-      onclick: () => { pick = day.date; paint(); }
-    }, `${day.label.slice(0, 3)} ${parseKey(day.date).getDate()} · ${formatDuration(eve.minutes)}`)));
+    const chips = [...jks.map(j => ({ date: j.date, off: j })), ...(canAdd ? choices.map(c => ({ date: c.day.date, c })) : [])].sort((a, b) => a.date.localeCompare(b.date));
+    catBox.replaceChildren(...chips.map(c => { const day = week.days.find(x => x.date === c.date); const txt = `${day.label.slice(0, 3)} ${parseKey(c.date).getDate()}${c.c ? ' · ' + formatDuration(c.c.eve.minutes) : ''}`; return c.off
+      ? el('button', { type: 'button', class: 'pl-cat off', 'aria-label': `${txt} : soirée off posée, toucher pour retirer`, onclick: () => { close(); openJoker(week, goals, rerender, c.off); } }, txt)
+      : el('button', { type: 'button', role: 'radio', class: 'pl-cat' + (c.date === pick ? ' on' : ''), 'aria-checked': String(c.date === pick), onclick: () => { pick = c.date; paint(); } }, txt); }));
+    useBtn.style.display = pick ? '' : 'none';
+    if (!pick) { info.textContent = 'Ta soirée off de la semaine est déjà posée.'; return; }
     const eve = choices.find(c => c.day.date === pick).eve;
     if (goals.dynamic) {
       const after = Math.round(weekGoals(cfg, week.monday, Math.max(0, week.goalFreeMinutes - Math.round(eve.minutes * (choices.find(c => c.day.date === pick).day.goalFactor || 1)))).total);
@@ -279,14 +278,7 @@ async function openJoker(week, goals, rerender, ev = null) {
     } else info.textContent = `Temps de travail −${formatDuration(eve.minutes)}`;
   };
   paint();
-  body.append(
-    catBox, info,
-    el('button', { class: 'btn full', onclick: async (e) => {
-      e.currentTarget.disabled = true;
-      try { await addJoker(week, pick); await loadAll(); close(); rerender(); showToast({ type: 'xp', icon: 'star', title: JOKER_TITLE, text: 'Objectifs de la semaine recalculés.' }, 3500); }
-      catch (err) { fail(err); e.currentTarget.disabled = false; }
-    } }, L.dayOffUse)
-  );
+  body.append(jks.length ? el('div', { class: 'pl-hint' }, 'En couleur : soirée off déjà posée (toucher pour retirer).') : null, catBox, info, useBtn);
 }
 
 // ── Édition d'un créneau (sans jamais toucher à l'emploi du temps de base) ───
