@@ -2600,18 +2600,27 @@ input[type="checkbox"].rem-on:checked { background-color: var(--accent); border-
 .pl-stat.tap { font: inherit; text-align: left; cursor: pointer; color: inherit; }
 .pl-stat-h { font-size: .68rem; color: var(--text-mute); }
 
-/* Éditeur d'horaires de période (v5.5.42) : une carte par plage, heures saisies au clavier */
-.pl-bk-sum { display: flex; align-items: baseline; justify-content: space-between; padding: 10px 14px; background: var(--bg-2); border: 1px solid var(--border); border-radius: var(--r-md); }
+/* Éditeurs de créneau / d'horaires (v5.5.43) : même langage que les cartes du Planning (bande de couleur, teinte), boutons de même taille, heures au clavier */
+.time-kb { text-align: center; font-variant-numeric: tabular-nums; letter-spacing: .02em; }
+.time-kb.bad, .time-kb.bad:focus { border-color: var(--danger) !important; }
+.pl-cats-c { display: flex; flex-wrap: wrap; gap: 6px; }
+.pl-cats-c .pl-cat { padding: 8px 12px; border-radius: var(--r-sm); border-left: 5px solid var(--c, var(--ev-libre)); font-size: .86rem; }
+.pl-cats-c .pl-cat.on { box-shadow: none; color: color-mix(in srgb, var(--c) 55%, var(--tint)); border-color: var(--c); background: color-mix(in srgb, var(--c) 22%, var(--bg-2)); font-weight: 600; }
+.pl-row3 { display: grid; grid-template-columns: 1.25fr 1fr 1fr; gap: 8px; }
+.pl-row3 > * { min-width: 0; }
+.pl-row3 .pl-field { gap: 4px; }
+.pl-row2[hidden], .pl-row3[hidden] { display: none; }
+.pl-actions { display: flex; gap: 8px; margin-top: 4px; }
+.pl-actions .btn { flex: 1; min-height: 48px; }
+.pl-form .btn.pl-act2 { min-height: 48px; }
+.pl-bk-sum { display: flex; align-items: baseline; justify-content: space-between; padding: 8px 14px; background: var(--bg-2); border: 1px solid var(--border); border-radius: var(--r-md); }
 .pl-bk-sum span { font-size: .78rem; color: var(--text-mute); }
-.pl-bk-sum b { font-size: 1.15rem; color: var(--accent); }
-.pl-bk { display: flex; flex-direction: column; gap: 10px; padding: 10px 12px; background: var(--bg-2); border: 1px solid var(--border); border-left: 3px solid var(--ev-libre); border-radius: var(--r-md); }
-.pl-bk.pause { border-left-color: var(--ev-pause); background: color-mix(in srgb, var(--ev-pause) 8%, var(--bg-2)); }
-.pl-bk-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.pl-bk-seg { display: inline-grid; grid-template-columns: 1fr 1fr; gap: 6px; }
-.pl-bk-seg .pl-seg { flex: none; padding: 7px 14px; }
-.pl-bk-del { width: 34px; height: 34px; display: grid; place-items: center; border-radius: 999px; background: var(--bg-3); border: 1px solid var(--border); color: var(--text-dim); }
+.pl-bk-sum b { font-size: 1.05rem; color: var(--accent); }
+.pl-bk { --ev: var(--ev-cours); display: flex; align-items: center; gap: 8px; padding: 8px 10px 8px 12px; border: 1px solid color-mix(in srgb, var(--ev) 40%, var(--border)); border-left: 6px solid var(--ev); border-radius: var(--r-md); background: color-mix(in srgb, var(--ev) 20%, var(--bg-2)); }
+.pl-bk.pause { --ev: var(--ev-libre); background: transparent; border-style: dashed; border-left-style: solid; opacity: .85; }
+.pl-bk-kind { flex: none; width: 4.9rem; padding: 8px 0; border-radius: var(--r-sm); background: color-mix(in srgb, var(--ev) 16%, var(--bg-0)); border: 1px solid color-mix(in srgb, var(--ev) 45%, var(--border)); color: color-mix(in srgb, var(--ev) 55%, var(--tint)); font-size: .84rem; font-weight: 600; }
+.pl-bk-dash { color: var(--text-mute); }
+.pl-bk-del { flex: none; margin-left: auto; width: 34px; height: 34px; display: grid; place-items: center; border-radius: 999px; background: var(--bg-3); border: 1px solid var(--border); color: var(--text-dim); }
 .pl-bk-del .ico, .pl-bk-del svg { width: 16px; height: 16px; }
-.pl-bk-times { display: flex; align-items: center; gap: 8px; font-size: .82rem; color: var(--text-mute); }
-.pl-bk-times .pl-chip { margin-left: auto; }
-.pl-form .input.pl-t { width: 5.4em; flex: none; text-align: center; font-variant-numeric: tabular-nums; font-size: 1.05rem; padding: 8px 6px; }
-.pl-form .input.pl-t.bad { border-color: var(--danger); }
+.pl-form .input.pl-t { width: 4.4em; flex: none; padding: 8px 4px; font-size: 1rem; }
+.pl-form .input.ob-tf, .ob-tf { width: 4.8em; padding: 5px 6px; background: var(--bg-2); border: 1px solid var(--border-strong); border-radius: var(--r-sm); color: var(--gold); font-weight: 600; font-size: .95rem; }
