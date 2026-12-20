@@ -4,7 +4,7 @@
 // Les messages d'erreur sont fixes : jamais une valeur saisie (identifiant de formation, nom…).
 import { dbDelete, dbGet, dbPut } from '../core/db.js';
 import { loadPacks, resolveFormation } from '../core/packs.js';
-import { hasHistory } from '../core/calendar-load.js';
+import { hasHistory, syncPrepaCalendar } from '../core/calendar-load.js';
 import * as model from './model.js';
 
 export const MODEL_SOURCE = 'formation';          // marque l'époque choisie : refreshSingleEpoch ne réécrit plus ses compétences (D109)
@@ -115,6 +115,7 @@ export async function setResolvedModel(resolved, opts = {}) {
       return { ok: false, reason: 'write', problems: [] };
     }
   }
+  await syncPrepaCalendar(resolved.formation);   // périodes de révisions / concours : seulement pour une filière MP* (non bloquant)
   try { const { purgeProgrammeTodo } = await import('./todo.js'); await purgeProgrammeTodo(); } catch { /* non bloquant : le modèle est écrit ; la to-do garde seulement ses éléments de prépa */ }   // E7 L4 (R16)
   return { ok: true, epoch: b.epoch };
 }

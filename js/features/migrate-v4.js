@@ -15,7 +15,7 @@ import { dbAll, dbGet, dbPut } from '../core/db.js';
 import { todayKey } from '../core/dates.js';
 import * as model from './model.js';
 import { V4_FLAGS, loadFlags } from '../core/flags.js';
-import { defaultCalendar } from '../core/calendar.js';
+import { mpCalendar } from '../core/calendar.js';
 import { loadCalendar } from '../core/calendar-load.js';
 import { legacyThresholds } from '../core/thresholds.js';
 import { loadThresholds } from '../core/thresholds-load.js';
@@ -76,7 +76,7 @@ export async function migrateToV4({ today = new Date() } = {}) {
   for (const row of await dbAll('caracHistory')) if (!row.epoch) await dbPut('caracHistory', { ...row, epoch: 'e0' });
   for (const a of await dbAll('activities')) if (!a.sport) await dbPut('activities', { ...a, sport: 'course' });
   await dbPut('meta', { key: 'flags', value: { ...V4_FLAGS } });         // E3 : moteur d'XP désactivé (données conservées)
-  await dbPut('meta', { key: 'calendar', value: defaultCalendar() });   // E5.1 : constantes MP* converties en périodes
+  await dbPut('meta', { key: 'calendar', value: mpCalendar() });   // E5.1 : constantes MP* converties en périodes (profil d'avant = MP* ; une autre filière choisie les retire : syncPrepaCalendar)
   if (!(await dbGet('meta', 'thresholds'))) await dbPut('meta', { key: 'thresholds', value: legacyThresholds() });   // E5.2 : seuils d'avant (15 août / 1er septembre) pour un profil existant
   await dbPut('meta', { key: 'timetable', value: legacyTimetable() });   // E5.3 : constantes de l'emploi du temps converties en données
   const checks = { weeks: plan.check.weeks, maxDiff: plan.check.maxDiff };

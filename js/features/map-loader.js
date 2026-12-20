@@ -5,33 +5,44 @@
 export const MAPLIBRE_VERSION = '4.7.1';
 export const MAPLIBRE_CSS_URL = `https://unpkg.com/maplibre-gl@${MAPLIBRE_VERSION}/dist/maplibre-gl.css`;
 export const MAPLIBRE_JS_URL = `https://unpkg.com/maplibre-gl@${MAPLIBRE_VERSION}/dist/maplibre-gl.js`;
+// Copies locales (dossier vendor/, voir fetch_vendor.sh) essayées d'abord ; les URL internet ci-dessus servent de repli.
+export const MAPLIBRE_LOCAL_CSS = 'vendor/maplibre-gl.css';
+export const MAPLIBRE_LOCAL_JS = 'vendor/maplibre-gl.js';
 
 let pending = null;
 
 // Résout avec window.maplibregl ; rejette si le script ne se charge pas (hors-ligne sans cache). Un échec peut être retenté.
+function loadCss(urls, id) {
+  return new Promise(resolve => {
+    const [url, ...rest] = urls;
+    if (!url) return resolve();
+    const link = document.createElement('link');
+    link.id = id; link.rel = 'stylesheet'; link.href = url;
+    link.onload = resolve;
+    link.onerror = () => { link.remove(); loadCss(rest, id).then(resolve); };   // un échec seul ne bloque pas
+    document.head.appendChild(link);
+  });
+}
+function loadScript(urls, id) {
+  return new Promise((resolve, reject) => {
+    const [url, ...rest] = urls;
+    if (!url) return reject(new Error('MapLibre indisponible'));
+    const script = document.createElement('script');
+    script.id = id; script.async = true; script.src = url;
+    const next = () => { script.remove(); loadScript(rest, id).then(resolve, reject); };
+    script.onload = () => (window.maplibregl ? resolve(window.maplibregl) : next());
+    script.onerror = next;
+    document.head.appendChild(script);
+  });
+}
+
+// Résout avec window.maplibregl ; rejette si aucune source ne répond (hors-ligne sans copie locale ni cache). Un échec peut être retenté.
 export function loadMapLibre() {
   if (typeof window !== 'undefined' && window.maplibregl) return Promise.resolve(window.maplibregl);
   if (pending) return pending;
-  pending = new Promise((resolve, reject) => {
-    // La feuille de style doit être prête avant la carte (sinon mise en page cassée) ; son échec seul ne bloque pas.
-    let cssReady = Promise.resolve();
-    if (!document.getElementById('maplibre-css')) {
-      const link = document.createElement('link');
-      link.id = 'maplibre-css';
-      link.rel = 'stylesheet';
-      link.href = MAPLIBRE_CSS_URL;
-      cssReady = new Promise(r => { link.onload = r; link.onerror = r; });
-      document.head.appendChild(link);
-    }
-    const script = document.createElement('script');
-    script.id = 'maplibre-js';
-    script.async = true;
-    script.src = MAPLIBRE_JS_URL;
-    const fail = () => { script.remove(); reject(new Error('MapLibre indisponible')); };
-    script.onload = () => (window.maplibregl ? cssReady.then(() => resolve(window.maplibregl)) : fail());
-    script.onerror = fail;
-    document.head.appendChild(script);
-  });
+  // La feuille de style doit être prête avant la carte (sinon mise en page cassée).
+  const cssReady = document.getElementById('maplibre-css') ? Promise.resolve() : loadCss([MAPLIBRE_LOCAL_CSS, MAPLIBRE_CSS_URL], 'maplibre-css');
+  pending = loadScript([MAPLIBRE_LOCAL_JS, MAPLIBRE_JS_URL], 'maplibre-js').then(m => cssReady.then(() => m));
   pending.catch(() => { pending = null; });
   return pending;
 }
