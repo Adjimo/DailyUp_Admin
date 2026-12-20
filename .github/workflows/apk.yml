@@ -20,13 +20,16 @@ jobs:
       - name: Construire
         run: |
           set -e
+          exec > >(tee "$GITHUB_WORKSPACE/build.log") 2>&1   # journal gardé pour le résumé d'erreur ci-dessous
           DIR=$(find . -name capacitor.config.json -path '*native*' -not -path '*/node_modules/*' | sort | tail -n 1 | xargs dirname)
           cd "$DIR"
           echo "DOSSIER CONSTRUIT : $DIR"
           grep "APP_VERSION =" ../js/core/state.js
           grep -q "FocusState.color" plugin/src/main/BlockActivity.kt && echo "ECRAN DE BLOCAGE : NOUVEAU" || { echo "ECRAN DE BLOCAGE : ANCIEN"; exit 1; }
+          mkdir -p ../vendor
+          sh ../fetch_vendor.sh || echo "::warning::vendor/ non téléchargé : repli sur internet"
           mkdir -p www
-          cp -r ../index.html ../manifest.json ../sw.js ../style.css ../js ../icons ../data www/
+          cp -r ../index.html ../manifest.json ../sw.js ../style.css ../js ../icons ../data ../vendor www/
           npm install
           npx cap add android
           npx cap sync android
@@ -47,5 +50,18 @@ jobs:
           ./gradlew assembleDebug
           mkdir -p "$GITHUB_WORKSPACE/sortie"
           cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/sortie/DailyUp.apk"
+      - name: Résumé de l'erreur (visible dans Summary)
+        if: failure()
+        run: |
+          {
+            echo '### Erreur du build : copie ce bloc et envoie-le'
+            echo '```'
+            if [ -f build.log ]; then
+              grep -nE "error:|^e: |FAILED|What went wrong|npm ERR|Could not|not found|Exception|ECRAN DE BLOCAGE" build.log | head -30
+              echo '----- fin du journal -----'
+              tail -n 35 build.log
+            else echo "Pas de journal : l'échec est survenu avant l'étape Construire."; fi
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with: { name: "DailyUp-apk-${{ github.run_number }}", path: sortie/DailyUp.apk }
