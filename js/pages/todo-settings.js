@@ -209,8 +209,11 @@ export async function renderTodoSettings(root) {
       ]));
       const n = taskDates({ ...t, skip: [] }).length;
       b.appendChild(el('div', { class: 'rv-hint' }, `${n} jour${n > 1 ? 's' : ''} au total`));
+      const foldersOf = (subj) => [...new Set(tasks.filter(x => x.subj === subj && x.folder).map(x => x.folder))];
+      b.appendChild(el('div', { class: 'ts-sub' }, 'Dossier'));
+      b.appendChild(el('div', { class: 'td-pick' }, [['', 'Sans dossier'], ...foldersOf(t.subj).map(f => [f, f])].map(([f, l]) => el('button', { type: 'button', class: 'pl-seg' + ((t.folder || '') === f ? ' active' : ''), onclick: async () => { if (f) t.folder = f; else delete t.folder; await persist(t); } }, l))));
       b.appendChild(el('div', { class: 'ts-sub' }, 'Matière'));
-      b.appendChild(el('div', { class: 'td-pick' }, todoWorkSubjects().map(s => el('button', { type: 'button', class: 'pl-seg' + (t.subj === s.id ? ' active' : ''), onclick: async () => { t.subj = s.id; await persist(t); } }, s.label))));
+      b.appendChild(el('div', { class: 'td-pick' }, todoWorkSubjects().map(s => el('button', { type: 'button', class: 'pl-seg' + (t.subj === s.id ? ' active' : ''), onclick: async () => { t.subj = s.id; delete t.folder; await persist(t); } }, s.label))));
       b.appendChild(el('button', { class: 'ts-danger', onclick: async () => { if (!(await askConfirm({ title: `Supprimer « ${t.label} » ?`, confirmLabel: 'Supprimer', danger: true }))) return; await removeTask(t.id); keepScroll(draw); } }, 'Supprimer cette tâche'));
       card.appendChild(b);
       return card;
@@ -218,7 +221,7 @@ export async function renderTodoSettings(root) {
 
     const rank = (t) => (t.kind === 'once' ? 1 : 0);
     for (const sj of todoWorkSubjects()) {
-      const mine = tasks.filter(t => t.subj === sj.id).sort((a, b) => rank(a) - rank(b) || (a.date || a.from).localeCompare(b.date || b.from) || a.label.localeCompare(b.label));
+      const mine = tasks.filter(t => t.subj === sj.id).sort((a, b) => rank(a) - rank(b) || (a.date || a.from).localeCompare(b.date || b.from));   // même jour : ordre de création conservé
       const key = 'vs:' + sj.id, isOpen = open.has(key);
       const card = el('div', { class: 'ts-card' });
       card.appendChild(el('div', { class: 'ts-head', onclick: () => { isOpen ? open.delete(key) : open.add(key); draw(); } }, [
@@ -228,11 +231,32 @@ export async function renderTodoSettings(root) {
       ]));
       if (isOpen) {
         const b = el('div', { class: 'ts-inner' });
-        mine.forEach(t => b.appendChild(taskCard(t)));
-        b.appendChild(addBtn(`Ajouter en ${sj.label}`, async () => {
-          const t = { id: newTaskId(), label: 'Nouvelle tâche', subj: sj.id, kind: 'week', wd: [isoD(per.days[0])], wk: 'all', from: per.days[0], to: per.end, skip: [] };
-          open.add(t.id); await saveTask(t); keepScroll(draw);
-        }));
+        // Dossiers : libres (créés / renommés / supprimés ici), propres à chaque matière, dans l'ordre où ils sont apparus ; les tâches sans dossier restent à plat.
+        const folders = [...new Set(tasks.filter(t => t.subj === sj.id && t.folder).map(t => t.folder))];   // ordre de création (pas de tri par date)
+        const newTask = (folder) => ({ id: newTaskId(), label: 'Nouvelle tâche', subj: sj.id, ...(folder ? { folder } : {}), kind: 'week', wd: [isoD(per.days[0])], wk: 'all', from: per.days[0], to: per.end, skip: [] });
+        for (const fo of folders) {
+          const inF = mine.filter(t => t.folder === fo), fkey = 'vf:' + sj.id + ':' + fo, fOpen = open.has(fkey);
+          const fc = el('div', { class: 'ts-card fold' });
+          fc.appendChild(el('div', { class: 'ts-head', onclick: () => { fOpen ? open.delete(fkey) : open.add(fkey); draw(); } }, [
+            el('span', { class: 'ts-ico', html: iconHtml('folder') }),
+            el('div', { class: 'ts-title' }, [el('div', { class: 't1' }, [el('b', {}, fo)]), el('small', {}, `${inF.length} tâche${inF.length > 1 ? 's' : ''}`)]),
+            el('span', { class: 'ts-chev' + (fOpen ? ' open' : ''), html: iconHtml('chevr') })
+          ]));
+          if (fOpen) {
+            const fb = el('div', { class: 'ts-inner' });
+            const nm = el('input', { class: 'input', value: fo, maxlength: 30, 'aria-label': 'Nom du dossier' });
+            nm.addEventListener('change', async () => { const v = nm.value.trim(); if (!v || v === fo) { nm.value = fo; return; } for (const t of inF) { t.folder = v; await saveTask(t); } open.delete(fkey); open.add('vf:' + sj.id + ':' + v); keepScroll(draw); });
+            fb.appendChild(nm);
+            inF.forEach(t => fb.appendChild(taskCard(t)));
+            fb.appendChild(addBtn(`Ajouter dans ${fo}`, async () => { const t = newTask(fo); open.add(t.id); await saveTask(t); keepScroll(draw); }));
+            fb.appendChild(el('button', { class: 'ts-danger', onclick: async () => { if (!(await askConfirm({ title: `Supprimer le dossier « ${fo} » ?`, text: `Ses ${inF.length} tâche${inF.length > 1 ? 's' : ''} seront supprimées.`, confirmLabel: 'Supprimer', danger: true }))) return; for (const t of inF) await removeTask(t.id); keepScroll(draw); } }, 'Supprimer ce dossier'));
+            fc.appendChild(fb);
+          }
+          b.appendChild(fc);
+        }
+        mine.filter(t => !t.folder).forEach(t => b.appendChild(taskCard(t)));
+        b.appendChild(addBtn(`Ajouter en ${sj.label}`, async () => { const t = newTask(null); open.add(t.id); await saveTask(t); keepScroll(draw); }));
+        b.appendChild(addBtn('Nouveau dossier', async () => { let n = 'Nouveau dossier', i = 2; while (folders.includes(n)) n = `Nouveau dossier ${i++}`; const t = newTask(n); open.add(t.id); open.add('vf:' + sj.id + ':' + n); await saveTask(t); keepScroll(draw); }));
         card.appendChild(b);
       }
       stage.push(card);
