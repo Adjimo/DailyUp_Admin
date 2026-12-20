@@ -92,7 +92,7 @@ function applyOverrides(events, monday, overrides) {
     if (ov.op === 'add') {
       const f = ov.fields || {};
       const date = f.date || (f.day ? addDays(monday, f.day - 1) : null);
-      if (date) out.push({ id: `x:${ov.id}:${date}`, recurKey: ov.scope === 'all' ? `x:${ov.id}` : null, type: f.type || 'autre', custom: true, date, start: f.start || null, end: f.end || null, title: f.title || 'Créneau', teacher: f.teacher || null, room: f.room || null, ...(f.keep != null ? { keep: f.keep } : {}) });
+      if (date) out.push({ id: `x:${ov.id}:${date}`, recurKey: ov.scope === 'all' ? `x:${ov.id}` : null, type: f.type || 'autre', cat: f.cat || null, custom: true, date, start: f.start || null, end: f.end || null, title: f.title || 'Créneau', teacher: f.teacher || null, room: f.room || null, ...(f.keep != null ? { keep: f.keep } : {}) });
       continue;
     }
     out = out.filter(ev => {
