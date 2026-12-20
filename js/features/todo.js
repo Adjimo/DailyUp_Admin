@@ -8,7 +8,7 @@ import { colleProgramNow } from './prefs.js';
 import { OTHER_SUBJECT, TODO_SUBJECTS } from './todo-data.js';
 import { cycleNow, loadCycle } from './todo-cycle.js';
 import { loadRecur, recKey, recurDue, recurNow } from './todo-recur.js';
-import { dayOffDates, isPeriodDay, syncPeriod } from './todo-period.js';
+import { dayOffDates, isPeriodDay, removeInstance, syncPeriod } from './todo-period.js';
 
 const STATE_KEY = 'todoState';
 const isoDay = (key) => parseKey(key).getDay() || 7;
@@ -206,7 +206,11 @@ export async function toggleTodo(item) {
     await saveState(st);
   }
 }
-export const removeTodo = (id) => dbDelete('planTodo', id);
+export async function removeTodo(id) {
+  const it = await dbGet('planTodo', id);
+  if (it?.pt) return removeInstance(it);   // élément d'une tâche de période : ce jour est mémorisé, il ne revient pas
+  return dbDelete('planTodo', id);
+}
 
 // Un élément de cycle désactivé disparaît d'Aujourd'hui et des jours suivants de la semaine en cours (les éléments déjà faits et
 // les jours passés restent). Il reste dans le cycle (onglet To-do) et revient à la réactivation, dans le tour suivant.
