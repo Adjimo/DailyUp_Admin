@@ -482,37 +482,65 @@ function openBlocks({ title, sub, blocks, save, reset, resetLabel, rerender }) {
   let rows = blocks.map(b => ({ ...b }));
   const body = el('div', { class: 'pl-form' });
   const close = () => overlay.remove();
-  const total = () => rows.filter(r => r.kind === 'work' && r.start && r.end && r.end > r.start).reduce((t, r) => t + toMin(r.end) - toMin(r.start), 0);
-  const msg = el('div', { class: 'pl-blocks-msg dim text-xs' });
+  const valid = (r) => r.start && r.end && r.end > r.start;
+  const mins = (r) => valid(r) ? toMin(r.end) - toMin(r.start) : 0;
+  const total = () => rows.filter(r => r.kind === 'work').reduce((t, r) => t + mins(r), 0);
+  const fromMinSafe = (m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+  const sumV = el('b', {}), msg = el('div', { class: 'pl-blocks-msg dim text-xs' });
+  const upd = () => { sumV.textContent = formatDuration(total()); msg.textContent = ''; msg.classList.remove('pl-bad-t'); };
+
+  // Heure saisie au clavier : « 8 » → 08:00, « 830 » → 08:30, « 1415 » → 14:15 (deux points ajoutés automatiquement).
+  const parseT = (txt) => {
+    const d = String(txt).replace(/\D/g, '').slice(0, 4); if (!d) return null;
+    const h = d.length <= 2 ? Number(d) : Number(d.slice(0, d.length - 2)), m = d.length <= 2 ? 0 : Number(d.slice(-2));
+    return h <= 23 && m <= 59 ? `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}` : null;
+  };
+  const timeInput = (r, f, label, onChange) => {
+    const inp = el('input', { class: 'input pl-t', type: 'text', inputmode: 'numeric', autocomplete: 'off', placeholder: '08:00', value: r[f], 'aria-label': label });
+    let fresh = false;   // à la prise de focus tout est sélectionné : la saisie remplace l'heure
+    inp.addEventListener('focus', () => { inp.select(); fresh = true; });
+    inp.addEventListener('mouseup', (e) => { if (fresh) { e.preventDefault(); fresh = false; } });
+    inp.addEventListener('input', () => { let d = inp.value.replace(/\D/g, ''); if (d.length > 4) d = d.slice(4); inp.value = d; inp.classList.remove('bad'); });   // chiffres seuls pendant la saisie, mise en forme HH:MM à la validation
+    inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); inp.blur(); } });
+    inp.addEventListener('blur', () => { const v = parseT(inp.value); if (v) { r[f] = v; inp.classList.remove('bad'); } else inp.classList.add('bad'); inp.value = v || r[f]; onChange(); });
+    return inp;
+  };
+
   const draw = () => {
     body.innerHTML = '';
     body.appendChild(el('div', { class: 'dim text-xs' }, sub));
+    body.appendChild(el('div', { class: 'pl-bk-sum' }, [el('span', {}, 'Temps de travail'), sumV]));
     rows.forEach((r, i) => {
-      const kind = el('select', { 'aria-label': 'Type' }, [el('option', r.kind === 'work' ? { value: 'work', selected: 'selected' } : { value: 'work' }, 'Travail'), el('option', r.kind === 'pause' ? { value: 'pause', selected: 'selected' } : { value: 'pause' }, 'Pause')]);
-      const st = el('input', { type: 'time', value: r.start, 'aria-label': 'Début' }), en = el('input', { type: 'time', value: r.end, 'aria-label': 'Fin' });
-      kind.addEventListener('change', () => { r.kind = kind.value; upd(); });
-      st.addEventListener('change', () => { r.start = st.value; upd(); }); en.addEventListener('change', () => { r.end = en.value; upd(); });
-      body.appendChild(el('div', { class: 'pl-block-row' }, [
-        el('span', { class: 'pl-cat-dot', style: `background:var(--ev-${r.kind === 'work' ? 'libre' : 'pause'})` }),
-        enhanceSelect(kind, { title: 'Type de plage' }), st, en,
-        el('button', { type: 'button', class: 'btn ghost sm', 'aria-label': 'Supprimer ce bloc', onclick: () => { rows.splice(i, 1); draw(); }, html: iconHtml('close') })
-      ]));
+      const chip = el('span', { class: 'pl-chip' });
+      const card = el('div', { class: 'pl-bk ' + r.kind });
+      const refresh = () => { card.className = 'pl-bk ' + r.kind; chip.textContent = valid(r) ? formatDuration(mins(r)) : '–'; seg.forEach(([k, bt]) => { bt.classList.toggle('active', r.kind === k); bt.setAttribute('aria-checked', String(r.kind === k)); }); upd(); };
+      const seg = [['work', 'Travail'], ['pause', 'Pause']].map(([k, l]) => [k, el('button', { type: 'button', role: 'radio', class: 'pl-seg', onclick: () => { r.kind = k; refresh(); } }, l)]);
+      card.append(
+        el('div', { class: 'pl-bk-top' }, [
+          el('div', { class: 'pl-bk-seg', role: 'radiogroup', 'aria-label': 'Type de plage' }, seg.map(x => x[1])),
+          el('button', { type: 'button', class: 'pl-bk-del', 'aria-label': 'Supprimer cette plage', onclick: () => { rows.splice(i, 1); draw(); }, html: iconHtml('close') })
+        ]),
+        el('div', { class: 'pl-bk-times' }, [el('span', {}, 'De'), timeInput(r, 'start', 'Début', refresh), el('span', {}, 'à'), timeInput(r, 'end', 'Fin', refresh), chip])
+      );
+      body.appendChild(card); refresh();
     });
-    body.appendChild(el('button', { type: 'button', class: 'btn full', onclick: () => { const last = rows[rows.length - 1]; const s0 = last ? last.end : '08:00'; const e0 = s0 < '22:00' ? fromMinSafe(Math.min(toMin(s0) + 120, 23 * 60 + 59)) : '23:59'; rows.push({ kind: 'work', start: s0, end: e0 }); draw(); } }, '+ Ajouter un bloc'));
+    body.appendChild(addBtn('Ajouter une plage', () => {
+      const last = rows[rows.length - 1], kind = last?.kind === 'work' ? 'pause' : 'work', s0 = last ? last.end : '08:00';
+      rows.push({ start: s0, end: fromMinSafe(Math.min(toMin(s0) + (kind === 'pause' ? 90 : 120), 23 * 60 + 59)), kind }); draw();
+    }, 'pl-add'));
     body.appendChild(msg);
-    upd();
-    body.appendChild(el('div', { class: 'pl-blocks-note dim text-xs' }, 'Après le dernier bloc : soirée libre (non comptée comme travail).'));
+    body.appendChild(el('div', { class: 'pl-blocks-note dim text-xs' }, 'Après la dernière plage : soirée libre (non comptée comme travail). Tape les heures au clavier, par exemple 830.'));
     body.appendChild(el('button', { class: 'btn primary full', onclick: submit }, 'Enregistrer'));
     if (reset) body.appendChild(el('button', { class: 'btn full', onclick: async () => { await reset(); finish(); } }, resetLabel));
+    upd();
   };
-  const upd = () => { msg.textContent = `Temps de travail : ${formatDuration(total())}`; msg.classList.remove('pl-bad-t'); };
-  const fromMinSafe = (m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
   const finish = () => { close(); recomputeCaracs().catch(() => {}); rerender(); };
   const submit = async () => {
-    const ok = rows.every(r => r.start && r.end && r.end > r.start);
+    document.activeElement?.blur?.();   // valide l'heure en cours de saisie
+    const ok = rows.every(valid);
     const sorted = [...rows].sort((a, b) => a.start.localeCompare(b.start));
     const overlap = sorted.some((r, i) => i > 0 && r.start < sorted[i - 1].end);
-    if (!ok || overlap) { msg.textContent = !ok ? 'Chaque bloc doit finir après son début.' : 'Les blocs ne doivent pas se chevaucher.'; msg.classList.add('pl-bad-t'); return false; }
+    if (!ok || overlap) { msg.textContent = !ok ? 'Chaque plage doit finir après son début.' : 'Les plages ne doivent pas se chevaucher.'; msg.classList.add('pl-bad-t'); return false; }
     await save(sorted.map(r => ({ start: r.start, end: r.end, kind: r.kind })));
     finish();
   };
