@@ -1,7 +1,9 @@
 // Onglet « To-do » : cycles (matières à éléments pondérés) et éléments récurrents (jours + fréquence).
 // Tout s'enregistre à chaque modification ; les changements comptent à partir de la semaine suivante.
-import { DAY_LABELS } from '../features/planning.js';
-import { loadCycle, purgeDisabledTodo, saveCycle } from '../features/todo.js';
+import { DAY_LABELS, buildWeek, formatDuration } from '../features/planning.js';
+import { addReserve, addToDay, currentPeriod, loadReserve, moveToDay, placeReserve, removeReserve, rollPeriod, unplace } from '../features/todo-period.js';
+import { dbAll } from '../core/db.js';
+import { loadCycle, purgeDisabledTodo, removeTodo, saveCycle, toggleTodo } from '../features/todo.js';
 import { todoWorkSubjects } from '../features/todo-subjects.js';
 import { loadRecur, newRecurId, saveRecur, weekParity } from '../features/todo-recur.js';
 import { todayKey } from '../core/dates.js';
@@ -23,7 +25,8 @@ const toggle = (on, onChange, label, size = '') => el('button', { type: 'button'
 export async function renderTodoSettings(root) {
   const cycle = JSON.parse(JSON.stringify(await loadCycle()));
   const recur = JSON.parse(JSON.stringify(await loadRecur()));
-  let tab = 'cycles';
+  const per = currentPeriod();   // révisions / vacances en cours ou à venir : onglet « Révisions »
+  let tab = per ? 'rev' : 'cycles', selDay = per ? per.days[0] : null, picked = null, drawTok = 0;
   const open = new Set();
   const page = el('div', { class: 'page' });
   const body = el('div', { class: 'ts-body' });
@@ -150,9 +153,80 @@ export async function renderTodoSettings(root) {
     }
   }
 
+
+  // ── Révisions (période) ───────────────────────────────────────────────────
+  // Toucher une tâche la prend ; toucher ensuite un jour la pose dessus. Sans tâche prise, toucher un jour l'affiche.
+  async function drawRev(tok) {
+    const y = window.scrollY;
+    await rollPeriod();
+    const reserve = await loadReserve();
+    const all = await dbAll('planTodo');
+    const dayOf = (k) => all.filter(i => i.weekKey === mondayOf(k) && i.day === (parseKey(k).getDay() || 7) && !i.carriedTo && i.custom);
+    const mins = {};
+    for (const m of [...new Set(per.days.map(mondayOf))]) { const wk = await buildWeek(m); wk.days.forEach(d => { mins[d.date] = d.freeMinutes; }); }
+    if (tok !== drawTok) return;
+    if (!per.days.includes(selDay)) selDay = per.days[0];
+    const stage = el('div');
+    const refresh = () => draw();
+    const dayName = (k) => { const d = parseKey(k); return `${DAY_LABELS[(d.getDay() + 6) % 7].toLowerCase()} ${d.getDate()}`; };
+
+    stage.appendChild(el('div', { class: 'rv-head' }, [el('b', {}, per.label), el('small', {}, `${parseKey(per.days[0]).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })} → ${parseKey(per.end).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })}`)]));
+    stage.appendChild(el('div', { class: 'rv-days' }, per.days.map(k => {
+      const n = dayOf(k), d = parseKey(k);
+      return el('button', {
+        type: 'button', 'aria-label': dayName(k),
+        class: 'rv-day' + (k === selDay ? ' active' : '') + (k === todayKey() ? ' today' : '') + (picked ? ' drop' : ''),
+        onclick: async () => {
+          if (picked) {   // pose la tâche prise sur ce jour
+            if (picked.kind === 'r') await placeReserve(picked.id, k); else await moveToDay(all.find(i => i.id === picked.id), k);
+            picked = null;
+          }
+          selDay = k; refresh();
+        }
+      }, [el('small', {}, DAY_SHORT[(d.getDay() + 6) % 7]), el('b', {}, String(d.getDate())), el('span', { class: 'rv-h' }, mins[k] ? formatDuration(mins[k]) : '–'), el('i', {}, n.length ? '•'.repeat(Math.min(n.length, 4)) : '')]);
+    })));
+
+    const input = el('input', { class: 'input', placeholder: 'Nouvelle tâche', maxlength: 80, 'aria-label': 'Nouvelle tâche' });
+    const add = async (toDay) => { const v = input.value.trim(); if (!v) return; if (toDay) await addToDay(v, selDay); else await addReserve(v); picked = null; refresh(); };
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') add(true); });
+    stage.appendChild(el('div', { class: 'rv-add' }, [input, el('button', { type: 'button', class: 'btn', onclick: () => add(true) }, `+ ${dayName(selDay)}`)]));
+    stage.appendChild(el('button', { type: 'button', class: 'ts-seg', style: 'width:100%;margin:-4px 0 12px', onclick: () => add(false) }, 'Ajouter à placer'));
+
+    const group = (title, count) => el('div', { class: 'td-group-head' }, [el('span', {}, title), el('span', { class: 'td-count' }, count)]);
+    const pick = (kind, id) => () => { picked = picked && picked.id === id ? null : { kind, id }; refresh(); };
+    const hint = el('div', { class: 'rv-hint' }, [el('span', {}, 'Choisis un jour ↑'), picked?.kind === 'p' ? el('button', { type: 'button', onclick: async () => { await unplace(all.find(i => i.id === picked.id)); picked = null; refresh(); } }, 'Remettre à placer') : null]);
+
+    // À placer
+    const gRes = el('div', { class: 'td-group' }, [group('À placer', String(reserve.length))]);
+    if (picked) gRes.appendChild(hint);
+    if (!reserve.length) gRes.appendChild(el('div', { class: 'pl-note' }, 'Rien en attente.'));
+    reserve.forEach(r => gRes.appendChild(el('div', { class: 'td-item' + (picked?.id === r.id ? ' rv-picked' : '') }, [
+      el('span', { class: 'rv-dot' }),
+      el('div', { class: 'td-label', onclick: pick('r', r.id) }, [el('span', { class: 'td-name' }, r.label)]),
+      el('button', { class: 'td-del', 'aria-label': 'Retirer', onclick: async () => { await removeReserve(r.id); refresh(); }, html: iconHtml('close') })
+    ])));
+    stage.appendChild(gRes);
+
+    // Jour choisi
+    const mine = dayOf(selDay).sort((a, b) => (a.ord || 0) - (b.ord || 0));
+    const gDay = el('div', { class: 'td-group' }, [group(dayName(selDay), `${mine.filter(i => i.done).length}/${mine.length}`)]);
+    if (!mine.length) gDay.appendChild(el('div', { class: 'pl-note' }, 'Rien de prévu ce jour.'));
+    mine.forEach(it => gDay.appendChild(el('div', { class: 'td-item' + (it.done ? ' done' : '') + (picked?.id === it.id ? ' rv-picked' : '') }, [
+      el('button', { class: 'td-check', 'aria-label': 'Cocher', onclick: async () => { await toggleTodo(it); refresh(); } }),
+      el('div', { class: 'td-label', onclick: pick('p', it.id) }, [el('span', { class: 'td-name' }, it.label), it.rolled ? el('span', { class: 'pl-chip td-carried' }, 'reporté') : null]),
+      el('button', { class: 'td-del', 'aria-label': 'Retirer', onclick: async () => { await removeTodo(it.id); refresh(); }, html: iconHtml('close') })
+    ])));
+    stage.appendChild(gDay);
+
+    body.replaceChildren(stage);
+    window.scrollTo(0, y);
+  }
+
   function draw() {
-    segs.replaceChildren(...[['cycles', 'Cycles', 'cycle'], ['recur', 'Récurrents', 'calendar']].map(([id, label, ico]) =>
+    const tok = ++drawTok;
+    segs.replaceChildren(...[...(per ? [['rev', 'Révisions', 'check']] : []), ['cycles', 'Cycles', 'cycle'], ['recur', 'Récurrents', 'calendar']].map(([id, label, ico]) =>
       el('button', { class: 'ts-seg' + (tab === id ? ' active' : ''), onclick: () => { tab = id; draw(); } }, [el('span', { html: iconHtml(ico) }), label])));
+    if (tab === 'rev') { drawRev(tok); return; }
     body.replaceChildren();
     tab === 'cycles' ? drawCycles() : drawRecur();
   }

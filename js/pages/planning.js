@@ -1,5 +1,5 @@
 // Page Planning : emploi du temps de la semaine (cours, colles, DS, temps de travail personnel)
-import { MODE_LABELS, schoolStart, yearEnd, addDays, mondayOf, parseKey } from '../core/calendar.js';
+import { MODE_LABELS, schoolStart, yearEnd, addDays, mondayOf, parseKey, periodOf } from '../core/calendar.js';
 
 import { todayKey, weekKey } from '../core/dates.js';
 
@@ -64,7 +64,7 @@ function freeCard(b, onTap, day) {
   const isLive = live(day, b.start, b.end);
   return el('div', { class: `pl-card pl-free${b.ev ? ' pl-tap' : ''}${isLive ? ' pl-now' : ''}`, style: `min-height:${hFree(min)}px`, onclick: b.ev ? () => onTap(b.ev) : null }, [
     timeCol(b.start, b.end),
-    el('div', { class: 'pl-body' }, [el('div', { class: 'pl-title' }, [b.title || 'Temps libre', el('span', { class: 'pl-chip' }, formatDuration(min))])])
+    el('div', { class: 'pl-body' }, [el('div', { class: 'pl-title' }, [b.title || (day?.period?.kind === 'simple' ? 'Travail' : 'Temps libre'), el('span', { class: 'pl-chip' }, formatDuration(min))])])
   ]);
 }
 
@@ -128,9 +128,12 @@ async function buildPlanning(root, rerender) {
   const goals = await weekGoalsFor(week.monday);
   const pct = (await getCaracSettings()).workPct;
   const allRest = week.days.every(d => d.period?.kind === 'rest');   // semaine de concours : repos
+  const allWork = !allRest && week.days.every(d => ['simple', 'rest'].includes(d.period?.kind));   // révisions / vacances : le travail prévu EST l'objectif (pas de %)
   root.appendChild(el('div', { class: 'pl-stats' }, allRest ? [
     el('div', { class: 'pl-stat' }, [el('span', { class: 'pl-stat-l' }, 'Période'), el('b', { class: 'pl-stat-v' }, 'Concours')]),
     el('div', { class: 'pl-stat' }, [el('span', { class: 'pl-stat-l' }, 'Travail attendu'), el('b', { class: 'pl-stat-v accent' }, 'Repos · aucun')])
+  ] : allWork ? [
+    el('div', { class: 'pl-stat' }, [el('span', { class: 'pl-stat-l' }, 'Travail prévu'), el('b', { class: 'pl-stat-v accent' }, formatDuration(week.freeMinutes))])
   ] : [
     el('div', { class: 'pl-stat' }, [el('span', { class: 'pl-stat-l' }, 'Temps libre'), el('b', { class: 'pl-stat-v' }, formatDuration(week.freeMinutes))]),
     el('div', { class: 'pl-stat' }, [el('span', { class: 'pl-stat-l' }, goals.dynamic ? `Travail attendu · ${pct} %` : 'Travail attendu · objectif fixe'), el('b', { class: 'pl-stat-v accent' }, formatDuration(Math.round(goals.total)))])
@@ -309,8 +312,20 @@ function openEditor(ev, week, rerender, opts = {}) {
   const inDay = el('select', {}, DAY_LABELS.map((l, i) => el('option', i === dayIdx ? { value: i + 1, selected: 'selected' } : { value: i + 1 }, l)));
   const inStart = el('input', { type: 'time', value: cur.start || '' });
   const inEnd = el('input', { type: 'time', value: cur.end || '' });
-  const ADD_CATS = PLAN_CATS.filter(c => c.key !== 'libre');   // le temps libre est calculé, on ne l'ajoute pas à la main
-  let curCat = ADD_CATS.some(c => c.key === (opts.cat || cur.type)) ? (opts.cat || cur.type) : 'autre';
+  // Le temps libre est calculé, on ne l'ajoute pas à la main… sauf en révisions / vacances, où il s'appelle « Travail » et se place où on veut.
+  const inPeriod = !!cur.date && periodOf(cur.date)?.kind === 'simple';
+  const ADD_CATS = PLAN_CATS.filter(c => c.key !== 'libre' || inPeriod || cur.type === 'libre').map(c => c.key === 'libre' ? { ...c, label: 'Travail' } : c);
+  let curCat = ADD_CATS.some(c => c.key === (opts.cat || cur.type)) ? (opts.cat || cur.type) : (inPeriod && isNew ? 'libre' : 'autre');
+  // Exemples de créneaux de travail. TODO (à terme) : les tirer des compétences de la formation (features/competences.js) pour ne proposer que les matières de la personne ;
+  // pour l'instant : la liste de l'utilisateur actuel. `min` = durée proposée (modifiable), sans `min` : seulement l'intitulé.
+  const PRESETS = [{ t: 'Sujet de concours', min: 240 }, { t: 'Cours maths' }, { t: 'TD maths' }, { t: 'Cours physique' }, { t: 'TD physique' }, { t: 'Anglais' }, { t: 'Français' }, { t: 'Sciences de l\u2019ingénieur' }];
+  const fm = (m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+  const presetBox = el('div', { class: 'pl-field' }, [el('span', {}, 'Exemples'), el('div', { class: 'td-pick' }, PRESETS.map(pr => el('button', {
+    type: 'button', class: 'pl-seg', onclick: () => {
+      inTitle.value = pr.t;
+      if (pr.min) { if (!inStart.value) inStart.value = '08:00'; inEnd.value = fm(toMin(inStart.value) + pr.min); }
+    }
+  }, pr.t)))]);
   const echForm = echeanceForm(null, { date: cur.date });
   const fTitle = field('Intitulé', inTitle), fDay = field('Jour', enhanceSelect(inDay, { title: 'Jour' }));
   const syncEch = () => { const e = curCat === 'echeance'; fTitle.hidden = fDay.hidden = timeRow.hidden = e; echForm.node.hidden = !e; if (scopeBox) scopeBox.hidden = hintScope.hidden = e; };
@@ -327,7 +342,7 @@ function openEditor(ev, week, rerender, opts = {}) {
   function setCat(k) {
     const prev = curCat; curCat = k;
     catBox.querySelectorAll('.pl-cat').forEach(b => { const on = b.dataset.k === k; b.classList.toggle('on', on); b.setAttribute('aria-checked', String(on)); });
-    fTeacher.hidden = !showsTeacher(); fRoom.hidden = !showsRoom();
+    fTeacher.hidden = !showsTeacher(); fRoom.hidden = !showsRoom(); presetBox.hidden = k !== 'libre';
     syncEch();
     const DEF = { pause: 'Pause repas' };   // intitulé proposé pour ces catégories
     if (DEF[k] && (!inTitle.value.trim() || inTitle.value.trim() === DEF[prev])) inTitle.value = DEF[k];
@@ -377,7 +392,7 @@ function openEditor(ev, week, rerender, opts = {}) {
       el('button', { class: 'gpx-preview-close', 'aria-label': 'Fermer', onclick: close, html: iconHtml('close') })
     ]),
     el('div', { class: 'pl-form' }, [
-      el('div', { class: 'pl-field' }, [el('span', {}, 'Catégorie'), catBox]), fTitle, fDay, echForm.node,
+      el('div', { class: 'pl-field' }, [el('span', {}, 'Catégorie'), catBox]), presetBox, fTitle, fDay, echForm.node,
       timeRow,
       fTeacher, fRoom,
       hintScope, scopeBox,
@@ -386,7 +401,7 @@ function openEditor(ev, week, rerender, opts = {}) {
       (!isNew && ev.modified) ? el('button', { class: 'btn full', onclick: revert }, 'Rétablir l\u2019original') : null
     ])
   ]);
-  fTeacher.hidden = !showsTeacher(); fRoom.hidden = !showsRoom();
+  fTeacher.hidden = !showsTeacher(); fRoom.hidden = !showsRoom(); presetBox.hidden = curCat !== 'libre';
   syncEch();
   overlay.appendChild(modal);
   document.body.appendChild(overlay);
