@@ -241,6 +241,7 @@ export async function addTodo(monday, subj, key, label, day = 1) {
     ? { ...makeItem(monday, subj, key, label), day, noCarry: key.startsWith('anglais:vocab') }
     : { ...makeItem(monday, 'autre', 'x', label), id: uid(monday), key: null, custom: true, day };
   await dbPut('planTodo', it);
+  return it;
 }
 export { OTHER_SUBJECT, TODO_SUBJECTS, cycleNow, loadCycle };
 export { saveCycle } from './todo-cycle.js';

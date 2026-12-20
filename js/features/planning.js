@@ -171,7 +171,14 @@ function freeBlocks(events, pauses, libres, dayIndex, custom) {
   let work = mergeRanges([...rules.work, ...rules.pauses.filter(p => p[0] >= first && p[1] <= lastEnd)]);
   if (end) { work = work.filter(w => w[0] < end).map(w => [w[0], Math.min(w[1], end)]); const last = work[work.length - 1]; if (last && last[1] < end && lastEnd < end) last[1] = end; }
   work = mergeRanges([...work, ...libres.filter(l => l.start && l.end).map(l => [toMin(l.start), toMin(l.end)])]);
-  const free = subtractBusy(work, busy, 15);
+  let free = subtractBusy(work, busy, 15);
+  if (custom) {   // révisions / vacances : les créneaux « Travail » collés l'un à l'autre (cours 1 h puis TD 2 h) restent deux cartes
+    const cuts = [...new Set(libres.filter(l => l.start && l.end).flatMap(l => [toMin(l.start), toMin(l.end)]))].sort((x, y) => x - y);
+    if (cuts.length) free = free.flatMap(f => {
+      const a = toMin(f.start), b = toMin(f.end), pts = [a, ...cuts.filter(c => c > a && c < b), b];
+      return pts.slice(0, -1).map((s, i) => ({ start: fromMin(s), end: fromMin(pts[i + 1]) }));
+    });
+  }
   for (const f of free) {
     const mid = (toMin(f.start) + toMin(f.end)) / 2;
     const l = libres.find(x => x.start && x.end && toMin(x.start) <= mid && mid < toMin(x.end));
