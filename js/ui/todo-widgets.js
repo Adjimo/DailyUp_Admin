@@ -4,6 +4,7 @@ import { todayKey } from '../core/dates.js';
 import { DAY_LABELS } from '../features/planning.js';
 import { todoWorkSubjects } from '../features/todo-subjects.js';
 import { OTHER_SUBJECT, TODO_SUBJECTS, addTodo, availableCatalog, ensureTodo, hasTodo, loadWeekTodo, removeTodo, toggleTodo } from '../features/todo.js';
+import { isPeriodWeek, rollPeriod } from '../features/todo-period.js';
 import { addBtn, el } from './helpers.js';
 import { iconHtml, subjClass } from './icons.js';
 
@@ -41,6 +42,7 @@ const countHead = (title, items) => {
 // les rafraîchissements (cocher, supprimer, ajouter) reconstruisent alors et remplacent le contenu de `host`, pas celui de `root`.
 export async function renderDayTodo(root, dateKey, host = root) {
   await ensureTodo();
+  await rollPeriod();
   root.innerHTML = '';
   const today = todayKey();
   const monday = mondayOf(dateKey);
@@ -53,11 +55,12 @@ export async function renderDayTodo(root, dateKey, host = root) {
   const box = el('div', { class: 'td-group' });
   const mine = items.filter(i => i.day === day);
   box.appendChild(countHead(iconHtml('check') + ' À faire', mine));
-  if (!hasTodo(monday)) box.appendChild(el('div', { class: 'pl-note' }, 'Pas de to-do pendant les révisions et les concours.'));
-  else if (!mine.length) box.appendChild(el('div', { class: 'pl-note' }, 'Rien de prévu : journée libre.'));
+  const on = hasTodo(monday) || isPeriodWeek(monday);   // révisions / vacances : to-do de période (onglet To-do › Révisions)
+  if (!on) box.appendChild(el('div', { class: 'pl-note' }, 'Pas de to-do pendant les concours.'));
+  else if (!mine.length) box.appendChild(el('div', { class: 'pl-note' }, isPeriodWeek(monday) ? 'Rien de prévu : place tes tâches dans To-do › Révisions.' : 'Rien de prévu : journée libre.'));
   mine.sort((a, b) => (a.ord || 0) - (b.ord || 0)).forEach(it => box.appendChild(itemRow(it, { editable, showSubj: true }, change)));
   root.appendChild(box);
-  if (editable && hasTodo(monday)) root.appendChild(addBtn('Ajouter à ce jour', () => openTodoPicker(monday, day, false, rerender), 'pl-add'));
+  if (editable && on) root.appendChild(addBtn('Ajouter à ce jour', () => openTodoPicker(monday, day, false, rerender), 'pl-add'));
 }
 
 // ── To-do de la semaine (page Hebdo) ─────────────────────────────────────────
